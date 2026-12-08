@@ -411,3 +411,5 @@ button.link svg.i { width: 16px; height: 16px; }
 .cal-p.done { background: var(--ok); }
 .cal-p.late { background: var(--bad); }
 @media (min-width: 720px) { .cal-c { min-height: 92px; padding: 6px; } .cal-p { font-size: 12px; padding: 3px 7px; } }
+.chips.wrap { flex-wrap: wrap; overflow: visible; margin-top: 4px; }
+.chips.wrap .chip { padding: 5px 12px; font-size: 12.5px; }

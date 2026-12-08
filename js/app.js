@@ -453,9 +453,11 @@ function projectForm(p = {}, presetClient) {
         ${isNew ? field("قديش دفع هلأ", numIn("paid", ""), { opt: true }) : `<div></div>`}
       </div>
       ${S.v2 ? `<div class="two">
-        ${field("نوع الشغل", `<input name="category" list="catlist" autocomplete="off" placeholder="أبحاث، تصميم…" value="${esc(p.category || "")}" /><datalist id="catlist">${allCats().map((x) => `<option value="${esc(x)}">`).join("")}</datalist>`, { opt: true })}
         ${field("قديش كلّفني", numIn("cost", p.cost, "0"), { opt: true, hint: "طباعة، أدوات، مساعد…" })}
-      </div>` : ""}
+        <div></div>
+      </div>
+      ${field("نوع الشغل / القسم", `<input name="category" autocomplete="off" placeholder="اختاري من تحت أو اكتبي قسم جديد" value="${esc(p.category || "")}" />
+        <div class="chips wrap" data-cats>${allCats().map((x) => `<button type="button" class="chip ${x === p.category ? "on" : ""}" data-cat="${esc(x)}">${esc(x)}</button>`).join("")}</div>`, { opt: true, hint: "قسم مش موجود؟ اكتبي اسمه بالخانة وبينضاف للأزرار لحاله" })}` : ""}
       <div class="two">
         ${field("تاريخ الطلب", `<input type="date" name="order_date" value="${p.order_date || (isNew ? today() : "")}" />`, { opt: true })}
         ${field("تاريخ التسليم", `<input type="date" name="due_date" value="${p.due_date || ""}" />`, { opt: true })}
@@ -467,6 +469,12 @@ function projectForm(p = {}, presetClient) {
     onMount(ov) {
       bindSeg(ov);
       bindClientAutocomplete(ov);
+      const catIn = ov.querySelector('input[name="category"]');
+      if (catIn) {
+        const sync = () => ov.querySelectorAll("[data-cat]").forEach((b) => b.classList.toggle("on", b.dataset.cat === catIn.value.trim()));
+        ov.querySelectorAll("[data-cat]").forEach((b) => (b.onclick = () => { catIn.value = catIn.value.trim() === b.dataset.cat ? "" : b.dataset.cat; sync(); }));
+        catIn.addEventListener("input", sync);
+      }
       ov.querySelector("[data-save]").onclick = async (e) => {
         const f = ov.querySelector("#pf");
         if (!f.reportValidity()) return;
