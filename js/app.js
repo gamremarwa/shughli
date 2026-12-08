@@ -403,7 +403,7 @@ function projectForm(p = {}, presetClient) {
   const close = sheet({
     title: isNew ? "مشروع جديد" : "تعديل المشروع",
     body: `<form class="form" id="pf">
-      ${field("اسم الزبون", `<input name="client" list="clist" required autocomplete="off" placeholder="مثلاً: سارة الخطيب" value="${esc(c?.name || "")}" /><datalist id="clist">${S.data.clients.map((x) => `<option value="${esc(x.name)}">`).join("")}</datalist>`, { hint: "اكتبي اسم جديد وبنضيفه لقائمة الزباين لحاله" })}
+      ${field("اسم الزبون", `<div class="ac"><input name="client" required autocomplete="off" placeholder="اكتبي أول حرفين من الاسم…" value="${esc(c?.name || "")}" /><div class="ac-list" hidden></div></div><div class="hint" data-ac-hint>اختاري زبون قديم من الاقتراحات، أو اكتبي اسم جديد وبينضاف لحاله</div>`)}
       ${field("المادة / شو المشروع", `<input name="title" required placeholder="مثلاً: بحث تخرج - إدارة أعمال" value="${esc(p.title || "")}" />`)}
       <div class="two">
         ${field(`السعر (${esc(settings.cur)})`, numIn("price", p.price))}
@@ -419,6 +419,7 @@ function projectForm(p = {}, presetClient) {
     foot: `<button class="btn btn-primary" data-save>${ic("check")} ${isNew ? "ضيفي المشروع" : "احفظي"}</button><button class="btn btn-soft" data-close>إلغاء</button>`,
     onMount(ov) {
       bindSeg(ov);
+      bindClientAutocomplete(ov);
       ov.querySelector("[data-save]").onclick = async (e) => {
         const f = ov.querySelector("#pf");
         if (!f.reportValidity()) return;
@@ -449,10 +450,58 @@ function projectForm(p = {}, presetClient) {
     },
   });
 }
+function bindClientAutocomplete(ov) {
+  const inp = ov.querySelector('input[name="client"]');
+  const list = ov.querySelector(".ac-list");
+  const hint = ov.querySelector("[data-ac-hint]");
+  const norm = (x) => (x || "").trim().toLowerCase().replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي");
+  let items = [], active = -1;
+  const pick = (c) => { inp.value = c.name; list.hidden = true; update(); };
+  const update = () => {
+    const q = norm(inp.value);
+    const exact = S.data.clients.find((c) => norm(c.name) === q);
+    if (!q) hint.innerHTML = "اختاري زبون قديم من الاقتراحات، أو اكتبي اسم جديد وبينضاف لحاله";
+    else if (exact) {
+      const st = clientStats(exact.id);
+      hint.innerHTML = `<span style="color:var(--ok)">✓ زبون قديم</span> · ${st.count} مشاريع قبل${st.owed > 0 ? ` · <span style="color:var(--warn)">عليه ${money(st.owed, false)}</span>` : ""}${exact.note ? ` · ${esc(exact.note)}` : ""}`;
+    } else hint.innerHTML = `<span style="color:var(--royal)">＋ زبون جديد</span>، رح ينضاف لقائمة الزباين`;
+  };
+  const show = () => {
+    const q = norm(inp.value);
+    items = S.data.clients
+      .filter((c) => !q || norm(c.name).includes(q))
+      .map((c) => ({ c, n: projectsOfClient(c.id).length, starts: norm(c.name).startsWith(q) }))
+      .sort((a, b) => b.starts - a.starts || b.n - a.n)
+      .slice(0, 6);
+    active = -1;
+    if (!items.length || (items.length === 1 && norm(items[0].c.name) === q)) { list.hidden = true; return; }
+    list.innerHTML = items.map(({ c, n }, i) => `<button type="button" class="ac-item" data-i="${i}">
+      <span class="avatar" style="width:32px;height:32px;border-radius:10px;font-size:13px">${initials(c.name)}</span>
+      <span class="grow"><b>${esc(c.name)}</b><small>${n} مشاريع${c.rating ? " · " + "★".repeat(c.rating) : ""}</small></span></button>`).join("");
+    list.hidden = false;
+  };
+  list.addEventListener("mousedown", (e) => e.preventDefault());
+  list.addEventListener("click", (e) => { const b = e.target.closest("[data-i]"); if (b) pick(items[+b.dataset.i].c); });
+  inp.addEventListener("input", () => { show(); update(); });
+  inp.addEventListener("focus", show);
+  inp.addEventListener("blur", () => setTimeout(() => (list.hidden = true), 120));
+  inp.addEventListener("keydown", (e) => {
+    if (list.hidden) return;
+    const btns = list.querySelectorAll(".ac-item");
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      active = (active + (e.key === "ArrowDown" ? 1 : -1) + btns.length) % btns.length;
+      btns.forEach((b, i) => b.classList.toggle("on", i === active));
+    } else if (e.key === "Enter" && active >= 0) { e.preventDefault(); pick(items[active].c); }
+    else if (e.key === "Escape") { e.stopPropagation(); list.hidden = true; }
+  });
+  update();
+}
 async function ensureClient(name) {
   name = (name || "").trim();
   if (!name) return null;
-  const found = S.data.clients.find((c) => c.name.trim() === name);
+  const nz = (x) => (x || "").trim().toLowerCase().replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي");
+  const found = S.data.clients.find((c) => nz(c.name) === nz(name));
   if (found) return found;
   return ins("clients", { name, rating: 0 });
 }
@@ -585,6 +634,7 @@ function pageClients() {
         <div class="head"><div class="avatar">${initials(c.name)}</div>
           <div style="flex:1;min-width:0"><h3 style="font-size:16px">${esc(c.name)}</h3>${c.rating ? starsView(c.rating) : `<span class="s" style="font-size:12px;color:var(--faint)">بدون تقييم</span>`}</div>
           ${st.owed > 0 ? `<span class="badge b-owed">عليه ${money(st.owed, false)}</span>` : ""}
+          <button class="btn btn-soft btn-sm" data-act="newpfor" data-id="${c.id}" title="مشروع جديد لهاد الزبون">${ic("plus")} مشروع</button>
         </div>
         ${c.note ? `<div class="note">${esc(c.note)}</div>` : ""}
         <div class="stats3">
@@ -906,7 +956,7 @@ document.addEventListener("click", (e) => {
   if (!el || !$("#app").contains(el)) return;
   const a = el.dataset.act;
   const id = el.dataset.id;
-  if (["toggle", "quickpay", "convert"].includes(a)) e.stopPropagation();
+  if (["toggle", "quickpay", "convert", "newpfor"].includes(a)) e.stopPropagation();
   switch (a) {
     case "fab": {
       const r = route();
@@ -922,6 +972,7 @@ document.addEventListener("click", (e) => {
     case "toggle": return toggleDone(id);
     case "quickpay": return quickPay(id);
     case "convert": return convertPitch(id);
+    case "newpfor": return projectForm({}, clientById(id));
     case "pf": S.projFilter = el.dataset.k; return render();
     case "pif": S.pitchFilter = el.dataset.k; return render();
     case "mprev": S.month = shiftMonth(S.month, -1); return render();

@@ -257,6 +257,18 @@ svg.i { width: 20px; height: 20px; flex: none; stroke: currentColor; fill: none;
 .legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); padding: 0 6px 6px; flex-wrap: wrap; }
 .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-inline-end: 5px; vertical-align: -1px; }
 
+/* autocomplete */
+.ac { position: relative; }
+.ac-list { position: absolute; z-index: 5; top: calc(100% + 6px); inset-inline: 0; background: #fff; border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow-lg); padding: 6px; display: flex; flex-direction: column; gap: 2px; max-height: 280px; overflow-y: auto; animation: rise .18s var(--ease) both; }
+.ac-list[hidden] { display: none; }
+.ac-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; text-align: start; width: 100%; transition: background .15s; }
+.ac-item:hover, .ac-item.on { background: var(--lav); }
+.ac-item .grow { display: flex; flex-direction: column; min-width: 0; }
+.ac-item b { color: var(--ink); font-weight: 500; font-family: "IBM Plex Sans Arabic"; }
+.ac-item small { color: var(--muted); font-size: 12px; }
+.ac-item small { font-family: "IBM Plex Sans Arabic"; }
+.sheet-b { overflow-x: visible; }
+
 /* ---------- sheet (modal) ---------- */
 .overlay { position: fixed; inset: 0; z-index: 50; background: rgba(14,11,46,.45); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); display: flex; align-items: flex-end; justify-content: center; animation: fade .25s ease both; }
 .overlay.out { animation: fade .2s ease reverse both; }
