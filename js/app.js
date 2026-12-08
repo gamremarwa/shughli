@@ -442,7 +442,12 @@ function projectForm(p = {}, presetClient) {
               const np = await ins("projects", row);
               const paid = toNum(v.paid);
               if (paid) await ins("payments", { project_id: np.id, amount: paid, paid_at: today(), note: "دفعة أولى" });
-            } else await upd("projects", p.id, row);
+              if (row.status === "done") await settleDone(np.id);
+            } else {
+              await upd("projects", p.id, row);
+              if (row.status === "done" && p.status !== "done") await settleDone(p.id);
+              if (row.status !== "done" && p.status === "done") await unsettle(p.id);
+            }
           }, isNew ? "انضاف المشروع 🎉" : "انحفظ ✓");
           close();
         } catch { e.currentTarget.disabled = false; }
@@ -587,11 +592,26 @@ function projectDetail(id) {
     },
   });
 }
+const AUTO_NOTE = "انقبض عند التسليم (Done)";
+// لما المشروع يخلص: الباقي بينسجل كمقبوض. ولما يرجع قيد المعالجة: بتنشال الدفعة التلقائية
+async function settleDone(id) {
+  const owed = owedOf(projectById(id));
+  if (owed > 0) await ins("payments", { project_id: id, amount: owed, paid_at: today(), note: AUTO_NOTE });
+  return owed;
+}
+async function unsettle(id) {
+  for (const x of paymentsOf(id).filter((x) => x.note === AUTO_NOTE)) await del("payments", x.id);
+}
 async function toggleDone(id) {
   const p = projectById(id);
   const done = p.status !== "done";
-  await act(() => upd("projects", id, { status: done ? "done" : "active", done_at: done ? today() : null }), done ? "يعطيكِ العافية، خلص ✓" : "رجع قيد المعالجة");
-  if (done && owedOf(projectById(id)) > 0) setTimeout(() => toast(`تذكير: ضايل ${money(owedOf(projectById(id)), false)} ما انقبضوا`), 600);
+  let got = 0;
+  await act(async () => {
+    await upd("projects", id, { status: done ? "done" : "active", done_at: done ? today() : null });
+    if (done) got = await settleDone(id);
+    else await unsettle(id);
+  }, done ? "يعطيكِ العافية، خلص ✓" : "رجع قيد المعالجة");
+  if (got > 0) setTimeout(() => toast(`💰 ${money(got, false)} انقبضوا ودخلوا على دخل هالشهر`), 500);
 }
 function quickPay(id) {
   const p = projectById(id);
