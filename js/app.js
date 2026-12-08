@@ -32,8 +32,11 @@ const fmtDate = (d) => {
 const daysUntil = (d) => Math.round((new Date(d) - new Date(today())) / 86400000);
 
 const settings = {
-  get cur() { return localStorage.getItem("shughli-cur") ?? "₪"; },
+  get cur() { return S.settings?.currency || localStorage.getItem("shughli-cur") || "₪"; },
   set cur(v) { localStorage.setItem("shughli-cur", v); },
+  get goal() { return Number(S.settings?.monthly_goal) || 0; },
+  get cc() { return localStorage.getItem("shughli-cc") || "970"; },
+  set cc(v) { localStorage.setItem("shughli-cc", v); },
 };
 const fmtN = (n) => (Number(n) || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
 const money = (n, small = true) =>
@@ -70,6 +73,13 @@ const P = {
   phone: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>',
   trend: '<path d="m3 17 6-6 4 4 8-8"/><path d="M14 7h7v7"/>',
   rocket: '<path d="M5 15c-1.5 1.3-2 5-2 5s3.7-.5 5-2c.8-.9.8-2.2 0-3s-2.2-.8-3 0z"/><path d="M12 15 9 12a22 22 0 0 1 2-4A12.9 12.9 0 0 1 22 2c0 2.7-.8 7.5-6 11a22 22 0 0 1-4 2z"/>',
+  wa: '<path d="M3.5 20.5 5 16.3A8.5 8.5 0 1 1 8 19z"/><path d="M9 9.5c0 3 2.5 5.5 5.5 5.5l1.2-1.3-2-1-1 .8a4 4 0 0 1-2.2-2.2l.8-1-1-2z"/>',
+  receipt: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
+  grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+  list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+  target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+  tag: '<path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.3"/>',
+  sheet: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 9h16M4 15h16M10 3v18"/>',
   star: '<path d="M12 2.8l2.8 5.8 6.4.9-4.6 4.5 1.1 6.3L12 17.3l-5.7 3 1.1-6.3-4.6-4.5 6.4-.9z"/>',
 };
 const ic = (n, cls = "i") => `<svg class="${cls}" viewBox="0 0 24 24">${P[n] || ""}</svg>`;
@@ -88,6 +98,10 @@ const S = {
   clientQuery: "",
   pitchFilter: "open",
   month: thisMonth(),
+  projView: "list",
+  calMonth: thisMonth(),
+  settings: {},
+  v2: false,
 };
 const db = store();
 
@@ -98,6 +112,30 @@ const paidOf = (pid) => paymentsOf(pid).reduce((s, p) => s + Number(p.amount || 
 const owedOf = (p) => Math.max(0, Number(p.price || 0) - paidOf(p.id));
 const projDate = (p) => p.order_date || (p.created_at || "").slice(0, 10);
 const projectsOfClient = (cid) => S.data.projects.filter((p) => p.client_id === cid);
+const costOf = (p) => Number(p.cost || 0);
+const costMonth = (p) => monthKey(p.done_at || projDate(p));
+const DEFAULT_CATS = ["أبحاث", "تصميم", "برمجة", "سوشال ميديا", "عروض تقديمية", "ترجمة", "أخرى"];
+const allCats = () => [...new Set([...S.data.projects.map((p) => p.category).filter(Boolean), ...DEFAULT_CATS])];
+
+/* واتساب */
+function waNumber(phone) {
+  let d = String(phone || "").replace(/[٠-٩]/g, (x) => "٠١٢٣٤٥٦٧٨٩".indexOf(x)).replace(/\D/g, "");
+  if (!d) return "";
+  if (d.startsWith("00")) d = d.slice(2);
+  else if (d.startsWith("0")) d = settings.cc + d.slice(1);
+  return d;
+}
+function waReminder(cid) {
+  const c = clientById(cid);
+  const owing = projectsOfClient(cid).filter((p) => owedOf(p) > 0);
+  const total = owing.reduce((s, p) => s + owedOf(p), 0);
+  const first = (c?.name || "").trim().split(/\s+/)[0];
+  const what = owing.length === 1 ? `مشروع "${owing[0].title}"` : owing.map((p) => `• ${p.title}: ${money(owedOf(p), false)}`).join("\n");
+  const text = `مرحبا ${first} 🌷\nبس تذكير لطيف إنه ضايل ${money(total, false)} من ${owing.length === 1 ? what : "المشاريع:\n" + what}\nإذا في أي إشي، احكيلي. شكراً إلك 🙏`;
+  const n = waNumber(c?.phone);
+  window.open(`https://wa.me/${n}?text=${encodeURIComponent(text)}`, "_blank", "noopener");
+  if (!n) setTimeout(() => toast("ما في رقم محفوظ لهاد الزبون، اختاريه من واتساب"), 300);
+}
 
 function dueBadge(p) {
   if (p.status === "done") return `<span class="badge b-done">${ic("check")} خلص</span>`;
@@ -287,7 +325,9 @@ function pageHome() {
     html: `
     <div class="kpis">
       <div class="card kpi hero"><div class="ico">${ic("wallet")}</div><div class="lbl">دخل هالشهر</div><div class="val">${money(inc)}</div>
-        <div class="sub">${diff === null ? "أول شهر بنقارن فيه" : `${diff >= 0 ? "▲" : "▼"} ${Math.abs(diff)}% عن الشهر الماضي`}</div></div>
+        ${settings.goal ? `<div class="goal"><div class="goal-bar"><i style="width:${Math.min(100, Math.round((inc / settings.goal) * 100))}%"></i></div>
+          <div class="sub">${inc >= settings.goal ? "🎉 وصلتي هدف الشهر!" : `${Math.round((inc / settings.goal) * 100)}% من هدف ${fmtN(settings.goal)} · ضايل ${fmtN(settings.goal - inc)}`}</div></div>`
+          : `<div class="sub">${diff === null ? "أول شهر بنقارن فيه" : `${diff >= 0 ? "▲" : "▼"} ${Math.abs(diff)}% عن الشهر الماضي`} · <a class="goal-set" data-act="settings">${ic("target")} حطي هدف</a></div>`}</div>
       <div class="card kpi"><div class="ico">${ic("clock")}</div><div class="lbl">مشاريع شغالة</div><div class="val num">${active.length}</div><div class="sub">${active.filter((p) => p.due_date && daysUntil(p.due_date) < 0).length || "ولا"} متأخر</div></div>
       <div class="card kpi"><div class="ico">${ic("done")}</div><div class="lbl">خلصت هالشهر</div><div class="val num">${doneM.length}</div><div class="sub">مشروع</div></div>
       <div class="card kpi"><div class="ico">${ic("coins")}</div><div class="lbl">مصاري لسا ما انقبضت</div><div class="val">${money(owedAll)}</div><div class="sub">عند ${owingClients} زبون</div></div>
@@ -319,7 +359,8 @@ function pageHome() {
                 return `<div class="row" ${c ? `data-act="client" data-id="${cid}"` : ""}>
                   <div class="avatar">${initials(c?.name)}</div>
                   <div class="grow"><div class="t">${esc(c?.name || "بدون زبون")}</div><div class="s">${c ? starsView(c.rating) : ""}</div></div>
-                  <span class="badge b-owed num">${money(amt, false)}</span></div>`;
+                  <span class="badge b-owed num">${money(amt, false)}</span>
+                  ${c ? `<button class="btn btn-wa btn-sm" data-act="wa" data-id="${cid}" title="ذكّريه بواتساب">${ic("wa")}</button>` : ""}</div>`;
               }).join("")
             : `<div class="empty">${ic("coins")}كل المصاري واصلة 👌</div>`
         }</div>
@@ -363,11 +404,13 @@ function pageProjects() {
     title: "المشاريع",
     sub: `${counts.active} شغالة · ${counts.done} خلصت`,
     html: `
+    <div class="seg viewseg"><button class="${S.projView === "list" ? "on" : ""}" data-act="pview" data-k="list">${ic("list")} قائمة</button><button class="${S.projView === "cal" ? "on" : ""}" data-act="pview" data-k="cal">${ic("cal")} تقويم التسليمات</button></div>
+    ${S.projView === "cal" ? calendarView() : `
     <div class="toolbar">
       <label class="search">${ic("search")}<input id="pq" placeholder="دوري على مشروع أو زبون…" value="${esc(S.projQuery)}" /></label>
       <div class="chips">${chips.map(([k, l]) => `<button class="chip ${S.projFilter === k ? "on" : ""}" data-act="pf" data-k="${k}">${l}<span class="c num">${counts[k]}</span></button>`).join("")}</div>
     </div>
-    <div class="grid">${list.length ? list.map(projectCard).join("") : `<div class="card empty" style="grid-column:1/-1">${ic("folder")}ما في مشاريع هون</div>`}</div>`,
+    <div class="grid">${list.length ? list.map(projectCard).join("") : `<div class="card empty" style="grid-column:1/-1">${ic("folder")}ما في مشاريع هون</div>`}</div>`}`,
   };
 }
 function projectCard(p, i = 0) {
@@ -386,7 +429,7 @@ function projectCard(p, i = 0) {
       <div class="bar ${pct >= 100 ? "full" : ""}" style="margin-top:6px"><i style="width:${pct}%"></i></div>
     </div>
     <div class="foot">
-      <div class="meta">${dueBadge(p)}${p.order_date ? `<span class="badge b-silver">${ic("cal")} طلب ${fmtDate(p.order_date)}</span>` : ""}</div>
+      <div class="meta">${dueBadge(p)}${p.category ? `<span class="badge b-silver">${ic("tag")} ${esc(p.category)}</span>` : ""}${p.order_date ? `<span class="badge b-silver">${ic("cal")} طلب ${fmtDate(p.order_date)}</span>` : ""}</div>
       <div class="actions">
         ${owed > 0 ? `<button class="btn btn-soft btn-sm" data-act="quickpay" data-id="${p.id}">${ic("wallet")} دفعة</button>` : ""}
         ${p.status === "active"
@@ -409,6 +452,10 @@ function projectForm(p = {}, presetClient) {
         ${field(`السعر (${esc(settings.cur)})`, numIn("price", p.price))}
         ${isNew ? field("قديش دفع هلأ", numIn("paid", ""), { opt: true }) : `<div></div>`}
       </div>
+      ${S.v2 ? `<div class="two">
+        ${field("نوع الشغل", `<input name="category" list="catlist" autocomplete="off" placeholder="أبحاث، تصميم…" value="${esc(p.category || "")}" /><datalist id="catlist">${allCats().map((x) => `<option value="${esc(x)}">`).join("")}</datalist>`, { opt: true })}
+        ${field("قديش كلّفني", numIn("cost", p.cost, "0"), { opt: true, hint: "طباعة، أدوات، مساعد…" })}
+      </div>` : ""}
       <div class="two">
         ${field("تاريخ الطلب", `<input type="date" name="order_date" value="${p.order_date || (isNew ? today() : "")}" />`, { opt: true })}
         ${field("تاريخ التسليم", `<input type="date" name="due_date" value="${p.due_date || ""}" />`, { opt: true })}
@@ -438,6 +485,7 @@ function projectForm(p = {}, presetClient) {
               done_at: v.status === "done" ? p.done_at || (isNew ? v.due_date || v.order_date || today() : today()) : null,
               note: v.note || null,
             };
+            if (S.v2) { row.cost = toNum(v.cost); row.category = (v.category || "").trim() || null; }
             if (isNew) {
               const np = await ins("projects", row);
               const paid = toNum(v.paid);
@@ -550,6 +598,14 @@ function projectDetail(id) {
         <div><div class="l">تاريخ الطلب</div><div class="v" style="font-size:14px">${fmtDate(p.order_date) || "—"}</div></div>
         <div><div class="l">تاريخ التسليم</div><div class="v" style="font-size:14px">${fmtDate(p.due_date) || "—"}</div></div>
       </div>
+      ${S.v2 && (p.cost || p.category) ? `<div class="kv">
+        <div><div class="l">${p.category ? `${ic("tag")} ${esc(p.category)}` : "التكلفة"}</div><div class="v" style="font-size:14px">${p.cost ? "كلّف " + money(p.cost, false) : "—"}</div></div>
+        <div><div class="l">صافي الربح</div><div class="v" style="color:var(--ok)">${money(Number(p.price || 0) - costOf(p), false)}</div></div>
+      </div>` : ""}
+      <div class="quick">
+        <button class="btn btn-silver btn-sm" data-receipt>${ic("receipt")} إيصال / فاتورة</button>
+        ${owed > 0 && c ? `<button class="btn btn-wa btn-sm" data-wa>${ic("wa")} ذكّريه بواتساب</button>` : ""}
+      </div>
       ${p.done_at ? `<p style="margin:-4px 0 14px;font-size:13px;color:var(--ok)">${ic("done")} خلص بتاريخ ${fmtDate(p.done_at)}</p>` : ""}
       ${p.note ? `<div class="ccard" style="padding:0;cursor:default;margin-bottom:14px"><div class="note">${esc(p.note)}</div></div>` : ""}
       <div class="group">
@@ -584,6 +640,8 @@ function projectDetail(id) {
         close(); setTimeout(() => projectDetail(p.id), 200);
       }));
       ov.querySelector("[data-toggle]").onclick = async () => { close(); await toggleDone(p.id); };
+      ov.querySelector("[data-receipt]").onclick = () => openReceipt(p.id);
+      ov.querySelector("[data-wa]")?.addEventListener("click", () => waReminder(p.client_id));
       ov.querySelector("[data-edit]").onclick = () => { close(); setTimeout(() => projectForm(p), 200); };
       ov.querySelector("[data-del]").onclick = async () => {
         close();
@@ -685,11 +743,12 @@ function clientSheet(c = {}) {
     title: isNew ? "زبون جديد" : esc(c.name),
     body: `
       ${st ? `<div class="kv"><div><div class="l">مشاريع</div><div class="v">${st.count}</div></div><div><div class="l">دفع لحد هلأ</div><div class="v">${money(st.paid, false)}</div></div></div>` : ""}
+      ${st && st.owed > 0 ? `<button class="btn btn-wa btn-block" data-wa style="margin-bottom:14px">${ic("wa")} عليه ${money(st.owed, false)} · ذكّريه بواتساب</button>` : ""}
       <form class="form" id="cf">
         ${field("الاسم", `<input name="name" required value="${esc(c.name || "")}" />`)}
         ${field("التقييم", `<div class="star-input">${[1, 2, 3, 4, 5].map((i) => `<button type="button" data-star="${i}" class="${i <= rating ? "on" : ""}" aria-label="${i} نجوم"><svg viewBox="0 0 24 24"><path fill="currentColor" d="${P.star.match(/d="([^"]+)"/)[1]}"/></svg></button>`).join("")}</div>`)}
         ${field("ملاحظة عنه", `<textarea name="note" placeholder="مثلاً: غلبني بالدفع / بيدفع على الوقت / بيطلب تعديلات كتير">${esc(c.note || "")}</textarea>`, { opt: true })}
-        ${field("رقم التواصل", `<input name="phone" inputmode="tel" dir="ltr" style="text-align:right" value="${esc(c.phone || "")}" />`, { opt: true })}
+        ${field("رقم الواتساب", `<input name="phone" inputmode="tel" dir="ltr" style="text-align:right" placeholder="059xxxxxxx" value="${esc(c.phone || "")}" />`, { opt: true, hint: "عشان تبعتيله تذكير بكبسة" })}
       </form>
       ${ps.length ? `<div class="section" style="margin-top:18px"><h2 style="font-size:15px">مشاريعه</h2></div>
         <div class="card list">${ps.map((p) => `<div class="row" data-goto="${p.id}"><div class="grow"><div class="t">${esc(p.title)}</div><div class="s">${fmtDate(projDate(p))} · ${money(p.price, false)}</div></div>${dueBadge(p)}</div>`).join("")}</div>` : ""}`,
@@ -711,6 +770,7 @@ function clientSheet(c = {}) {
         close();
       };
       ov.querySelector("[data-newp]")?.addEventListener("click", () => { close(); setTimeout(() => projectForm({}, c), 200); });
+      ov.querySelector("[data-wa]")?.addEventListener("click", () => waReminder(c.id));
       ov.querySelector("[data-del]")?.addEventListener("click", async () => {
         close();
         if (await confirmSheet(`بدك تحذفي <b>${esc(c.name)}</b>؟ مشاريعه بتضل بس بدون اسم زبون.`)) await act(() => del("clients", c.id), "انحذف");
@@ -859,7 +919,13 @@ function monthStats(key) {
     const cid = projectById(x.project_id)?.client_id || "_";
     byClient[cid] = (byClient[cid] || 0) + Number(x.amount || 0);
   });
-  return { income, newP, doneP, clients: clientIds.size, newValue: newP.reduce((s, p) => s + Number(p.price || 0), 0), byClient };
+  const costs = S.data.projects.filter((p) => costMonth(p) === key).reduce((s, p) => s + costOf(p), 0);
+  const byCat = {};
+  pays.forEach((x) => {
+    const c = projectById(x.project_id)?.category || "بدون نوع";
+    byCat[c] = (byCat[c] || 0) + Number(x.amount || 0);
+  });
+  return { income, costs, net: income - costs, newP, doneP, clients: clientIds.size, newValue: newP.reduce((s, p) => s + Number(p.price || 0), 0), byClient, byCat };
 }
 function barChart(endKey, n) {
   const keys = Array.from({ length: n }, (_, i) => shiftMonth(endKey, i - n + 1));
@@ -915,6 +981,11 @@ function pageStats() {
       <div class="card kpi"><div class="ico">${ic("folder")}</div><div class="lbl">مشاريع جديدة</div><div class="val num">${st.newP.length}</div><div class="sub">بقيمة ${money(st.newValue, false)}</div></div>
       <div class="card kpi"><div class="ico">${ic("done")}</div><div class="lbl">مشاريع خلصت</div><div class="val num">${st.doneP.length}</div><div class="sub">${delta(st.doneP.length, prev.doneP.length)}</div></div>
     </div>
+    ${S.v2 ? `<div class="kpis kpis-2">
+      <div class="card kpi"><div class="ico" style="color:var(--ok)">${ic("trend")}</div><div class="lbl">صافي الربح</div><div class="val" style="color:var(--ok)">${money(st.net)}</div><div class="sub">الدخل ناقص التكاليف</div></div>
+      <div class="card kpi"><div class="ico">${ic("coins")}</div><div class="lbl">التكاليف</div><div class="val">${money(st.costs)}</div><div class="sub">${st.income ? Math.round((st.costs / st.income) * 100) + "% من الدخل" : ""}</div></div>
+      ${settings.goal ? `<div class="card kpi"><div class="ico">${ic("target")}</div><div class="lbl">الهدف الشهري</div><div class="val num">${Math.round((st.income / settings.goal) * 100)}%</div><div class="goal light"><div class="goal-bar"><i style="width:${Math.min(100, Math.round((st.income / settings.goal) * 100))}%"></i></div></div><div class="sub">من ${money(settings.goal, false)}</div></div>` : ""}
+    </div>` : ""}
     <div class="section"><h2>مقارنة الشهور</h2><span class="s" style="font-size:12px;color:var(--faint)">اكبسي على أي شهر</span></div>
     <div class="card chart">${barChart(k, window.innerWidth < 560 ? 6 : 12)}</div>
     <div class="dash-cols">
@@ -926,16 +997,169 @@ function pageStats() {
         }).join("") : `<div class="empty">${ic("chart")}ما في دفعات بهالشهر</div>`}</div>
       </div>
       <div>
-        <div class="section"><h2>سنة ${year}</h2></div>
+        ${catBlock(st.byCat, `أي شغل جاب مصاري بشهر ${Number(k.slice(5))}`)}
+        <div class="section"><h2>سنة ${year}</h2><button class="link" data-act="excel">${ic("sheet")} نزّلي Excel</button></div>
         <div class="card kv" style="padding:12px;margin:0">
           <div><div class="l">مجموع السنة</div><div class="v">${money(yearTotal, false)}</div></div>
           <div><div class="l">معدل الشهر</div><div class="v">${money(activeMonths ? Math.round(yearTotal / activeMonths) : 0, false)}</div></div>
           <div><div class="l">أحسن شهر</div><div class="v">${yearTotal ? `${monthName(yearKeys[bestI])}` : "—"}</div></div>
           <div><div class="l">مشاريع خلصت</div><div class="v">${S.data.projects.filter((p) => p.status === "done" && (p.done_at || "").startsWith(year)).length}</div></div>
+          ${S.v2 ? `<div><div class="l">صافي السنة</div><div class="v" style="color:var(--ok)">${money(yearTotal - S.data.projects.filter((p) => costMonth(p).startsWith(year)).reduce((a, p) => a + costOf(p), 0), false)}</div></div>` : ""}
         </div>
+        ${catBlock(yearByCat(year), `أنواع الشغل بسنة ${year}`)}
       </div>
     </div>`,
   };
+}
+
+function yearByCat(year) {
+  const out = {};
+  S.data.payments.filter((x) => (x.paid_at || "").startsWith(year)).forEach((x) => {
+    const c = projectById(x.project_id)?.category || "بدون نوع";
+    out[c] = (out[c] || 0) + Number(x.amount || 0);
+  });
+  return out;
+}
+function catBlock(map, title) {
+  if (!S.v2) return "";
+  const rows = Object.entries(map).sort((a, b) => b[1] - a[1]);
+  const max = Math.max(1, ...rows.map((r) => r[1]));
+  const total = rows.reduce((a, r) => a + r[1], 0);
+  return `<div class="section"><h2>${title}</h2></div>
+    <div class="card pad cats">${rows.length ? rows.map(([c, v]) => `
+      <div class="cat-row"><div class="cat-h"><span>${ic("tag")} ${esc(c)}</span><b class="num">${money(v, false)} <small>${Math.round((v / total) * 100)}%</small></b></div>
+      <div class="bar"><i style="width:${Math.round((v / max) * 100)}%"></i></div></div>`).join("")
+      : `<div class="empty" style="padding:8px">${ic("tag")}ما في دخل بهالفترة</div>`}</div>`;
+}
+
+/* ---------- تقويم التسليمات ---------- */
+function calendarView() {
+  const k = S.calMonth;
+  const [y, m] = k.split("-").map(Number);
+  const first = new Date(y, m - 1, 1);
+  const days = new Date(y, m, 0).getDate();
+  const startDow = (first.getDay() + 1) % 7; // الأسبوع بيبلش السبت
+  const byDay = {};
+  S.data.projects.forEach((p) => {
+    if (p.due_date && monthKey(p.due_date) === k) (byDay[Number(p.due_date.slice(8, 10))] ||= []).push(p);
+  });
+  const t = today();
+  const cells = [];
+  for (let i = 0; i < startDow; i++) cells.push(`<div class="cal-c empty"></div>`);
+  for (let d = 1; d <= days; d++) {
+    const ds = `${k}-${String(d).padStart(2, "0")}`;
+    const items = byDay[d] || [];
+    const load = items.filter((p) => p.status === "active").length;
+    cells.push(`<div class="cal-c ${ds === t ? "today" : ""} ${load >= 3 ? "busy" : ""}">
+      <div class="cal-d">${d}</div>
+      ${items.map((p) => `<button class="cal-p ${p.status === "done" ? "done" : daysUntil(p.due_date) < 0 ? "late" : ""}" data-act="project" data-id="${p.id}" title="${esc(p.title)}">${esc(clientById(p.client_id)?.name?.split(" ")[0] || p.title)}</button>`).join("")}
+    </div>`);
+  }
+  const monthItems = S.data.projects.filter((p) => p.due_date && monthKey(p.due_date) === k);
+  const activeN = monthItems.filter((p) => p.status === "active").length;
+  return `
+    <div class="card month-pick">
+      <button class="btn btn-soft" data-act="calprev" aria-label="الشهر اللي قبل">${ic("chevR")}</button>
+      <div class="m"><b>${monthName(k)} ${y}</b><span>${monthItems.length} تسليم · ${activeN} لسا شغالة</span></div>
+      <button class="btn btn-soft" data-act="calnext" aria-label="الشهر اللي بعد">${ic("chevL")}</button>
+    </div>
+    <div class="card cal">
+      <div class="cal-h">${["سبت", "أحد", "اثنين", "ثلاثاء", "أربعاء", "خميس", "جمعة"].map((d) => `<div>${d}</div>`).join("")}</div>
+      <div class="cal-g">${cells.join("")}</div>
+    </div>
+    <div class="legend" style="margin-top:10px"><span><i style="background:var(--royal)"></i>شغال</span><span><i style="background:var(--ok)"></i>خلص</span><span><i style="background:var(--bad)"></i>متأخر</span><span><i style="background:var(--warn-bg);border:1px solid var(--warn)"></i>يوم مزحوم (٣ أو أكتر)</span></div>`;
+}
+
+/* ---------- إيصال / فاتورة ---------- */
+function openReceipt(id) {
+  const p = projectById(id);
+  const c = clientById(p.client_id);
+  const pays = paymentsOf(p.id).slice().reverse();
+  const paid = paidOf(p.id), owed = owedOf(p);
+  const no = "SU-" + (p.created_at || "").slice(2, 4) + (p.created_at || "").slice(5, 7) + "-" + String(p.id).replace(/-/g, "").slice(0, 5).toUpperCase();
+  const logo = new URL("assets/icon.png", location.href).href;
+  const cur = esc(settings.cur);
+  const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>إيصال ${no}</title>
+<link href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;600&family=IBM+Plex+Sans+Arabic:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f5fa;font-family:"IBM Plex Sans Arabic",sans-serif;color:#4b4868}
+.page{max-width:720px;margin:24px auto;background:#fff;border-radius:18px;overflow:hidden;box-shadow:0 20px 50px -25px rgba(24,0,173,.35)}
+.top{background:linear-gradient(150deg,#2410c9,#1800ad 45%,#0f0080);color:#fff;padding:28px 32px;display:flex;justify-content:space-between;align-items:center}
+.top img{width:64px;height:64px;border-radius:16px}.brand{display:flex;gap:14px;align-items:center}
+h1,h2,b,.n{font-family:"Readex Pro",sans-serif}h1{margin:0;font-size:24px}.top small{opacity:.8}
+.body{padding:28px 32px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:22px}
+.box{background:#f5f5fa;border-radius:12px;padding:12px 14px}.l{font-size:12px;color:#5e5b78}.v{font-family:"Readex Pro";color:#0e0b2e;font-weight:600}
+table{width:100%;border-collapse:collapse;margin:8px 0 18px}th,td{padding:10px;text-align:right;border-bottom:1px solid #eceafb}th{font-size:12px;color:#5e5b78;font-weight:500;background:#fafafe}
+.tot{display:flex;flex-direction:column;gap:6px;margin-inline-start:auto;max-width:280px}.tot div{display:flex;justify-content:space-between}
+.tot .big{border-top:2px solid #1800ad;padding-top:8px;font-size:18px;color:#1800ad}
+.stamp{display:inline-block;margin-top:18px;padding:6px 16px;border:2px solid ${owed ? "#d98a0b" : "#0f9d74"};color:${owed ? "#d98a0b" : "#0f9d74"};border-radius:10px;font-family:"Readex Pro";transform:rotate(-4deg)}
+.foot{padding:16px 32px;border-top:1px solid #eceafb;font-size:12px;color:#8d8aa6;text-align:center}
+.print{position:fixed;bottom:20px;left:20px;background:#1800ad;color:#fff;border:0;border-radius:14px;padding:14px 22px;font-family:"Readex Pro";font-size:15px;cursor:pointer;box-shadow:0 10px 24px -8px rgba(24,0,173,.8)}
+@media print{body{background:#fff}.page{box-shadow:none;margin:0;max-width:none;border-radius:0}.print{display:none}.top{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+</style></head><body>
+<div class="page">
+ <div class="top"><div class="brand"><img src="${logo}" alt=""><div><h1>ServUp</h1><small>Research &amp; Digital Solution</small></div></div>
+  <div style="text-align:left"><div class="n" style="font-size:20px">${owed ? "فاتورة" : "إيصال استلام"}</div><small dir="ltr">${no}</small><br><small>${fmtDate(today())}</small></div></div>
+ <div class="body">
+  <div class="grid">
+   <div class="box"><div class="l">الزبون</div><div class="v">${esc(c?.name || "—")}</div></div>
+   <div class="box"><div class="l">المشروع</div><div class="v">${esc(p.title)}</div></div>
+   ${p.order_date ? `<div class="box"><div class="l">تاريخ الطلب</div><div class="v">${fmtDate(p.order_date)}</div></div>` : ""}
+   ${p.done_at || p.due_date ? `<div class="box"><div class="l">${p.done_at ? "تاريخ التسليم" : "موعد التسليم"}</div><div class="v">${fmtDate(p.done_at || p.due_date)}</div></div>` : ""}
+  </div>
+  <h2 style="font-size:15px;color:#0e0b2e;margin:0">الدفعات</h2>
+  <table><thead><tr><th>#</th><th>التاريخ</th><th>المبلغ</th></tr></thead><tbody>
+   ${pays.length ? pays.map((x, i) => `<tr><td>${i + 1}</td><td>${fmtDate(x.paid_at)}</td><td><b>${fmtN(x.amount)} ${cur}</b></td></tr>`).join("") : `<tr><td colspan="3" style="color:#8d8aa6">لسا ما في دفعات</td></tr>`}
+  </tbody></table>
+  <div class="tot">
+   <div><span>قيمة المشروع</span><b>${fmtN(p.price)} ${cur}</b></div>
+   <div><span>المدفوع</span><b style="color:#0f9d74">${fmtN(paid)} ${cur}</b></div>
+   <div class="big"><span>${owed ? "المتبقي" : "الحالة"}</span><b>${owed ? fmtN(owed) + " " + cur : "مدفوع بالكامل ✓"}</b></div>
+  </div>
+  <div class="stamp">${owed ? "بانتظار الدفع" : "مدفوع ✓"}</div>
+ </div>
+ <div class="foot">شكراً لثقتك بـ ServUp 💙</div>
+</div>
+<button class="print" onclick="window.print()">🖨️ حفظ PDF / طباعة</button>
+</body></html>`;
+  const w = window.open("", "_blank");
+  if (!w) return toast("المتصفح منع فتح نافذة جديدة، اسمحي بالنوافذ المنبثقة", true);
+  w.document.open(); w.document.write(html); w.document.close();
+}
+
+/* ---------- تصدير Excel ---------- */
+async function exportExcel() {
+  try {
+    if (!window.XLSX) {
+      await new Promise((res, rej) => {
+        const sc = document.createElement("script");
+        sc.src = "js/vendor/xlsx.full.min.js";
+        sc.onload = res; sc.onerror = () => rej(new Error("ما قدرت أحمّل مكتبة Excel"));
+        document.head.appendChild(sc);
+      });
+    }
+    const X = window.XLSX;
+    const cn = (id) => clientById(id)?.name || "";
+    const projects = S.data.projects.map((p) => ({
+      "الزبون": cn(p.client_id), "المشروع": p.title, "النوع": p.category || "", "السعر": Number(p.price || 0),
+      "التكلفة": costOf(p), "صافي": Number(p.price || 0) - costOf(p), "انقبض": paidOf(p.id), "ضايل": owedOf(p),
+      "الحالة": p.status === "done" ? "خلص" : "قيد المعالجة", "تاريخ الطلب": p.order_date || "", "تاريخ التسليم": p.due_date || "", "خلص بتاريخ": p.done_at || "", "ملاحظات": p.note || "",
+    }));
+    const payments = S.data.payments.slice().sort((a, b) => (a.paid_at || "").localeCompare(b.paid_at || "")).map((x) => {
+      const p = projectById(x.project_id);
+      return { "التاريخ": x.paid_at, "الشهر": monthKey(x.paid_at), "الزبون": cn(p?.client_id), "المشروع": p?.title || "", "المبلغ": Number(x.amount || 0), "ملاحظة": x.note || "" };
+    });
+    const months = [...new Set([...S.data.payments.map((x) => monthKey(x.paid_at)), ...S.data.projects.map(costMonth)])].filter(Boolean).sort();
+    const monthly = months.map((k) => { const st = monthStats(k); return { "الشهر": k, "الدخل": st.income, "التكاليف": st.costs, "صافي الربح": st.net, "عدد الزباين": st.clients, "مشاريع جديدة": st.newP.length, "مشاريع خلصت": st.doneP.length }; });
+    const clients = S.data.clients.map((c) => { const st = clientStats(c.id); return { "الاسم": c.name, "التقييم": c.rating || "", "الرقم": c.phone || "", "مشاريع": st.count, "دفع": st.paid, "ضايل عليه": st.owed, "ملاحظة": c.note || "" }; });
+    const pitches = S.data.pitches.map((p) => ({ "المؤسسة": p.org, "الفكرة": p.idea || "", "الحالة": PST[p.status].replace(" 🎉", ""), "التكلفة": toNum(p.cost) ?? "", "طلبت": toNum(p.ask_price) ?? "", "عرضوا": toNum(p.their_offer) ?? "", "النهائي": toNum(p.final_price) ?? "", "صافي متوقع": pitchFinal(p) - (toNum(p.cost) || 0), "متابعة": p.follow_up || "", "ملاحظات": p.note || "" }));
+    const wb = X.utils.book_new();
+    wb.Workbook = { Views: [{ RTL: true }] };
+    const add = (rows, name) => { const ws = X.utils.json_to_sheet(rows.length ? rows : [{}]); ws["!cols"] = Object.keys(rows[0] || {}).map((h) => ({ wch: Math.max(10, h.length + 4) })); X.utils.book_append_sheet(wb, ws, name); };
+    add(monthly, "ملخص شهري"); add(projects, "المشاريع"); add(payments, "الدفعات"); add(clients, "الزباين"); add(pitches, "العروض");
+    X.writeFile(wb, `shughli-${today()}.xlsx`);
+    toast("نزل ملف Excel 📊");
+  } catch (e) { toast(e.message || "صار خطأ", true); }
 }
 
 /* ---------- الإعدادات ---------- */
@@ -943,11 +1167,15 @@ function settingsSheet() {
   sheet({
     title: "الإعدادات",
     body: `<div class="form">
-      ${field("رمز العملة", `<input id="cur" value="${esc(settings.cur)}" style="max-width:140px" />`, { hint: "مثلاً ₪ أو $ أو د.أ" })}
+      ${field(`${ic("target")} الهدف الشهري`, `<input id="goal" inputmode="decimal" placeholder="مثلاً 1500" value="${settings.goal || ""}" />`, { hint: S.v2 || !isCloud() ? "بيطلعلك شريط بالرئيسية قديش قربتي منه" : "شغّلي ملف update-2.sql بـ Supabase أول" })}
+      <div class="two">
+        ${field("رمز العملة", `<input id="cur" value="${esc(settings.cur)}" />`, { hint: "₪ أو $ أو د.أ" })}
+        ${field("مفتاح الدولة (واتساب)", `<input id="cc" inputmode="numeric" dir="ltr" value="${esc(settings.cc)}" />`, { hint: "970 فلسطين · 972 · 962 الأردن" })}
+      </div>
       <div class="group">
         <div class="group-t">${ic("down")} نسخة احتياطية</div>
         <p style="margin:0;font-size:13px">نزّلي كل بياناتك بملف، واحتفظي فيه بمكان آمن.</p>
-        <button class="btn btn-silver" data-export>${ic("down")} نزّلي نسخة (JSON)</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-primary" data-excel>${ic("sheet")} نزّلي Excel</button><button class="btn btn-silver" data-export>${ic("down")} نسخة كاملة (JSON)</button></div>
       </div>
       <div class="group">
         <div class="group-t">${ic("user")} الحساب</div>
@@ -957,7 +1185,17 @@ function settingsSheet() {
     </div>`,
     foot: `<button class="btn btn-primary" data-save>${ic("check")} احفظي</button>`,
     onMount(ov, close) {
-      ov.querySelector("[data-save]").onclick = () => { settings.cur = ov.querySelector("#cur").value.trim(); close(); render(); toast("انحفظ ✓"); };
+      ov.querySelector("[data-excel]").onclick = exportExcel;
+      ov.querySelector("[data-save]").onclick = async () => {
+        const cur = ov.querySelector("#cur").value.trim();
+        const goal = toNum(ov.querySelector("#goal").value);
+        settings.cur = cur;
+        settings.cc = (ov.querySelector("#cc").value || "970").replace(/\D/g, "");
+        try {
+          if (S.v2 || !isCloud()) S.settings = await db.saveSettings({ monthly_goal: goal, currency: cur });
+          close(); render(); toast("انحفظ ✓");
+        } catch (e) { toast("ما انحفظ الهدف: " + (e.message || e), true); }
+      };
       ov.querySelector("[data-export]").onclick = () => {
         const blob = new Blob([JSON.stringify({ exported_at: new Date().toISOString(), ...S.data }, null, 2)], { type: "application/json" });
         const a = document.createElement("a");
@@ -987,7 +1225,7 @@ document.addEventListener("click", (e) => {
   if (!el || !$("#app").contains(el)) return;
   const a = el.dataset.act;
   const id = el.dataset.id;
-  if (["toggle", "quickpay", "convert", "newpfor"].includes(a)) e.stopPropagation();
+  if (["toggle", "quickpay", "convert", "newpfor", "wa"].includes(a)) e.stopPropagation();
   switch (a) {
     case "fab": {
       const r = route();
@@ -1004,6 +1242,11 @@ document.addEventListener("click", (e) => {
     case "quickpay": return quickPay(id);
     case "convert": return convertPitch(id);
     case "newpfor": return projectForm({}, clientById(id));
+    case "wa": return waReminder(id);
+    case "pview": S.projView = el.dataset.k; return render();
+    case "calprev": S.calMonth = shiftMonth(S.calMonth, -1); return render();
+    case "calnext": S.calMonth = shiftMonth(S.calMonth, 1); return render();
+    case "excel": return exportExcel();
     case "pf": S.projFilter = el.dataset.k; return render();
     case "pif": S.pitchFilter = el.dataset.k; return render();
     case "mprev": S.month = shiftMonth(S.month, -1); return render();
@@ -1039,6 +1282,9 @@ async function boot() {
     if (!s) return loginView();
     S.user = s.user;
     S.data = await db.loadAll();
+    S.settings = S.data.settings || {};
+    S.v2 = !!S.data.v2;
+    delete S.data.settings; delete S.data.v2;
     render();
     if (isCloud()) backfillDone().catch((e) => console.error(e));
   } catch (e) {

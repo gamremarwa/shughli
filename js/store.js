@@ -61,7 +61,18 @@ const cloud = {
         out[t] = data;
       })
     );
+    // تحديث ٢: جدول الإعدادات (هدف شهري...). إذا لسا ما انعمل، بنكمل بدونه
+    const { data: st, error: se } = await c.from("settings").select("*").maybeSingle();
+    out.v2 = !se;
+    out.settings = st || {};
     return out;
+  },
+  async saveSettings(patch) {
+    const c = await client();
+    const { data: u } = await c.auth.getUser();
+    const { data, error } = await c.from("settings").upsert({ user_id: u.user.id, ...patch, updated_at: new Date().toISOString() }).select().single();
+    if (error) throw error;
+    return data;
   },
   async insert(table, row) {
     const c = await client();
@@ -106,7 +117,16 @@ const local = {
       d = demoData();
       writeLocal(d);
     }
+    d.v2 = true;
+    try { d.settings = JSON.parse(localStorage.getItem(LOCAL_KEY + "-settings")) || { monthly_goal: 1500 }; } catch { d.settings = {}; }
     return d;
+  },
+  async saveSettings(patch) {
+    let cur = {};
+    try { cur = JSON.parse(localStorage.getItem(LOCAL_KEY + "-settings")) || {}; } catch {}
+    const n = { ...cur, ...patch };
+    localStorage.setItem(LOCAL_KEY + "-settings", JSON.stringify(n));
+    return n;
   },
   async insert(table, row) {
     const d = readLocal() || { clients: [], projects: [], payments: [], pitches: [] };
@@ -155,7 +175,7 @@ function demoData() {
   const C = (name, rating, note, phone) => ({ id: uid(), name, rating, note, phone, created_at: now.toISOString() });
   const clients = [
     C("سارة الخطيب", 5, "بتدفع على الوقت وبتعطي ملاحظات واضحة", "0599 123 456"),
-    C("أحمد يوسف", 2, "غلبني بالدفع، لازم آخد عربون قبل ما أبلّش", ""),
+    C("أحمد يوسف", 2, "غلبني بالدفع، لازم آخد عربون قبل ما أبلّش", "0598 765 432"),
     C("ليان منصور", 4, "لطيفة، بس بتطلب تعديلات كتير", ""),
     C("محمد العلي", 5, "زبون دائم 👌", ""),
     C("رنا حداد", 3, "", ""),
@@ -163,9 +183,13 @@ function demoData() {
   const [sara, ahmad, layan, mohammad, rana] = clients;
   const projects = [];
   const payments = [];
+  const CATS = { "بحث": "أبحاث", "رسالة": "أبحاث", "تحليل": "أبحاث", "تلخيص": "أبحاث", "تصميم": "تصميم", "عرض": "تصميم", "فيديو": "تصميم", "برمجة": "برمجة", "تطبيق": "برمجة", "إدارة": "سوشال ميديا" };
   const P = (client, title, price, monthsAgo, orderDay, status, dueIn, paid) => {
+    const cat = Object.entries(CATS).find(([k]) => title.includes(k));
     const p = {
       id: uid(),
+      category: cat ? cat[1] : "أخرى",
+      cost: Math.round(price * 0.1),
       client_id: client.id,
       title,
       price,

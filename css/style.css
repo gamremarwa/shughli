@@ -372,3 +372,42 @@ svg.i { width: 20px; height: 20px; flex: none; stroke: currentColor; fill: none;
 }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* ---------- v2: goal, whatsapp, categories, calendar ---------- */
+.goal { display: flex; flex-direction: column; gap: 6px; }
+.goal-bar { height: 8px; border-radius: 99px; background: rgba(255,255,255,.18); overflow: hidden; }
+.goal-bar > i { display: block; height: 100%; border-radius: inherit; background: var(--silver-grad); transition: width .8s var(--ease); }
+.goal.light .goal-bar { background: var(--lav); }
+.goal.light .goal-bar > i { background: linear-gradient(90deg, var(--royal-3), var(--royal)); }
+.goal-set { color: #fff; text-decoration: underline; cursor: pointer; display: inline-flex; align-items: center; gap: 3px; }
+.goal-set svg.i { width: 14px; height: 14px; }
+.btn-wa { background: #e7f8ee; color: #12924f; }
+.btn-wa:hover { background: #d4f2e1; }
+.quick { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+.kpis-2 { margin-top: 12px; }
+.cats { display: flex; flex-direction: column; gap: 12px; }
+.cat-h { display: flex; justify-content: space-between; align-items: center; font-size: 13.5px; margin-bottom: 5px; color: var(--ink); }
+.cat-h span { display: inline-flex; align-items: center; gap: 5px; }
+.cat-h svg.i { width: 15px; height: 15px; color: var(--royal); }
+.cat-h b { font-family: "Readex Pro"; font-weight: 600; }
+.cat-h small { color: var(--faint); font-weight: 400; margin-inline-start: 4px; }
+button.link { display: inline-flex; align-items: center; gap: 4px; }
+button.link svg.i { width: 16px; height: 16px; }
+.badge svg.i { width: 13px; height: 13px; }
+.viewseg { margin-bottom: 14px; max-width: 420px; background: #fff; border: 1px solid var(--line); box-shadow: var(--shadow); }
+.viewseg button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-family: "Readex Pro"; }
+.viewseg button.on { background: var(--royal); color: #fff; }
+.viewseg svg.i { width: 17px; height: 17px; }
+.cal { padding: 10px; overflow: hidden; }
+.cal-h, .cal-g { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.cal-h div { text-align: center; font-size: 11px; color: var(--muted); font-family: "Readex Pro"; padding: 4px 0 8px; }
+.cal-c { min-height: 64px; border-radius: 10px; background: var(--bg); padding: 4px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.cal-c.empty { background: transparent; }
+.cal-c.today { box-shadow: inset 0 0 0 2px var(--royal); background: #fff; }
+.cal-c.busy { background: var(--warn-bg); }
+.cal-d { font-family: "Readex Pro"; font-size: 12px; color: var(--muted); }
+.cal-c.today .cal-d { color: var(--royal); font-weight: 600; }
+.cal-p { font-size: 10.5px; line-height: 1.3; padding: 2px 5px; border-radius: 6px; background: var(--royal); color: #fff; text-align: start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: "IBM Plex Sans Arabic"; }
+.cal-p.done { background: var(--ok); }
+.cal-p.late { background: var(--bad); }
+@media (min-width: 720px) { .cal-c { min-height: 92px; padding: 6px; } .cal-p { font-size: 12px; padding: 3px 7px; } }
