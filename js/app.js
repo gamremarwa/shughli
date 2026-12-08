@@ -435,7 +435,7 @@ function projectForm(p = {}, presetClient) {
               order_date: v.order_date || null,
               due_date: v.due_date || null,
               status: v.status,
-              done_at: v.status === "done" ? p.done_at || today() : null,
+              done_at: v.status === "done" ? p.done_at || (isNew ? v.due_date || v.order_date || today() : today()) : null,
               note: v.note || null,
             };
             if (isNew) {
@@ -595,9 +595,20 @@ function projectDetail(id) {
 const AUTO_NOTE = "انقبض عند التسليم (Done)";
 // لما المشروع يخلص: الباقي بينسجل كمقبوض. ولما يرجع قيد المعالجة: بتنشال الدفعة التلقائية
 async function settleDone(id) {
-  const owed = owedOf(projectById(id));
-  if (owed > 0) await ins("payments", { project_id: id, amount: owed, paid_at: today(), note: AUTO_NOTE });
+  const p = projectById(id);
+  const owed = owedOf(p);
+  if (owed > 0) await ins("payments", { project_id: id, amount: owed, paid_at: p.done_at || today(), note: AUTO_NOTE });
   return owed;
+}
+// مرة وحدة: المشاريع اللي انحطت Done قبل هالميزة بتنسجل مقبوضة بتاريخ تسليمها
+async function backfillDone() {
+  const key = "shughli-backfill-done-v1:" + (S.user?.id || S.user?.email || "x");
+  if (localStorage.getItem(key)) return;
+  const list = S.data.projects.filter((p) => p.status === "done" && owedOf(p) > 0);
+  let total = 0;
+  for (const p of list) total += await settleDone(p.id);
+  localStorage.setItem(key, "1");
+  if (list.length) { render(); toast(`💰 ${list.length} مشاريع خلصانة انسجلت مقبوضة (${money(total, false)})`); }
 }
 async function unsettle(id) {
   for (const x of paymentsOf(id).filter((x) => x.note === AUTO_NOTE)) await del("payments", x.id);
@@ -1029,6 +1040,7 @@ async function boot() {
     S.user = s.user;
     S.data = await db.loadAll();
     render();
+    if (isCloud()) backfillDone().catch((e) => console.error(e));
   } catch (e) {
     console.error(e);
     $("#app").innerHTML = `<div class="login"><div class="card" style="text-align:center"><h1 style="font-size:20px">ما قدرت أفتح البيانات</h1><p class="sub">${esc(e.message || e)}</p><button class="btn btn-primary" onclick="location.reload()">جربي كمان مرة</button></div></div>`;
