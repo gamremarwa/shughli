@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#1800AD" />
+  <title>اطلب شغلك · ServUp</title>
+  <link rel="icon" href="assets/icon.png" />
+  <link href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/public.css" />
+</head>
+<body>
+  <header class="pub-hero"><img src="assets/icon.png" alt="ServUp" /><h1 id="nm">ServUp</h1><p>احكيلي شو بدك، وبرجعلك بأسرع وقت 🌷</p></header>
+  <main class="pub-main"><div class="card pub-card" id="box">…</div></main>
+  <div class="pub-foot"><a id="pf" style="color:var(--royal)" hidden>شوف أعمالي السابقة</a></div>
+  <script src="js/config.js"></script>
+  <script type="module">
+    import { profile, submit, esc, $, portfolioUrl } from "./js/public.js";
+    const box = $("#box");
+    const toNum = (v) => { const s = String(v || "").replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d)).trim(); const n = Number(s); return s && Number.isFinite(n) ? n : null; };
+    try {
+      const p = await profile();
+      if (!p || !p.requests_on) throw new Error("off");
+      $("#nm").textContent = p.name || "ServUp";
+      if (p.portfolio_on) { $("#pf").hidden = false; $("#pf").href = portfolioUrl(); }
+      box.innerHTML = `<form class="form" id="f">
+        <div class="f"><label>اسمك</label><input name="name" required minlength="2" maxlength="80" /></div>
+        <div class="f"><label>رقم واتساب أو إيميل</label><input name="contact" required maxlength="80" dir="ltr" style="text-align:right" /></div>
+        <div class="f"><label>شو نوع الشغل</label><input name="service" maxlength="80" placeholder="اختار من تحت أو اكتب" />
+          ${p.cats?.length ? `<div class="chips" style="margin-top:8px">${p.cats.map((c) => `<button type="button" class="chip" data-c="${esc(c)}">${esc(c)}</button>`).join("")}</div>` : ""}</div>
+        <div class="f"><label>التفاصيل</label><textarea name="details" maxlength="2000" rows="5" placeholder="الموضوع، عدد الصفحات أو الحجم، أي ملاحظات…"></textarea></div>
+        <div class="two">
+          <div class="f"><label>الميزانية <span class="opt">(اختياري)</span></label><input name="budget" inputmode="decimal" /></div>
+          <div class="f"><label>بدك ياه قبل <span class="opt">(اختياري)</span></label><input type="date" name="deadline" /></div>
+        </div>
+        <input name="website" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true" />
+        <div class="err" id="err"></div>
+        <button class="btn btn-primary btn-block" style="height:50px">ابعت الطلب ✨</button>
+      </form>`;
+      const f = $("#f"), sv = f.querySelector('[name="service"]');
+      f.querySelectorAll("[data-c]").forEach((b) => (b.onclick = () => { sv.value = b.dataset.c; f.querySelectorAll("[data-c]").forEach((x) => x.classList.toggle("on", x === b)); }));
+      f.onsubmit = async (e) => {
+        e.preventDefault();
+        const v = Object.fromEntries(new FormData(f).entries());
+        if (v.website) return;
+        const btn = f.querySelector("button.btn-block"); btn.disabled = true;
+        try {
+          await submit({ name: v.name.trim(), contact: v.contact.trim(), service: v.service.trim(), details: v.details.trim(), budget: toNum(v.budget), deadline: v.deadline || null });
+          box.innerHTML = `<div class="done-msg"><div class="big">🎉</div><h2>وصل طلبك!</h2><p>شكراً ${esc(v.name.trim().split(" ")[0])}، رح أتواصل معك قريب جداً.</p></div>`;
+        } catch (err) {
+          btn.disabled = false;
+          $("#err").textContent = /busy/.test(err.message) ? "في ضغط طلبات هلأ، جرب كمان شوي" : "ما وصل الطلب، تأكد من البيانات وجرب كمان مرة";
+        }
+      };
+    } catch (e) {
+      box.innerHTML = `<div class="done-msg"><h2>الفورم مسكّر هلأ</h2><p>تواصل معي مباشرة على واتساب 🌷</p></div>`;
+      console.warn(e);
+    }
+  </script>
+</body>
+</html>

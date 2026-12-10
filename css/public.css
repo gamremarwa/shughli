@@ -1,0 +1,23 @@
+body { min-height: 100vh; background: var(--bg); }
+.pub-hero { background: var(--royal-grad); color: #fff; padding: 40px 20px 90px; text-align: center; }
+.pub-hero img { width: 76px; height: 76px; border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,.3); }
+.pub-hero h1 { color: #fff; font-size: 26px; margin: 14px 0 6px; }
+.pub-hero p { margin: 0 auto; max-width: 520px; opacity: .85; }
+.pub-hero .btn { margin-top: 18px; background: #fff; color: #1800ad; height: 48px; padding: 0 22px; border-radius: 14px; text-decoration: none; }
+.pub-main { max-width: 900px; margin: -60px auto 40px; padding: 0 16px; position: relative; }
+.pub-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.work { padding: 18px; display: flex; flex-direction: column; gap: 10px; animation: rise .4s var(--ease) both; }
+.work h3 { font-size: 17px; }
+.work .cat { align-self: flex-start; font-size: 12px; padding: 3px 10px; border-radius: 99px; background: var(--lav); color: var(--royal); font-family: "Readex Pro"; }
+.work .d { font-size: 14px; color: var(--muted); margin: 0; }
+.quote { background: var(--lav); border-radius: 14px; padding: 12px 14px; font-size: 14px; color: var(--ink); position: relative; }
+.quote .who { margin-top: 6px; font-size: 12.5px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+.quote .st { display: inline-flex; color: #f5b301; }
+.quote .st svg { width: 14px; height: 14px; }
+.pub-foot { text-align: center; font-size: 12.5px; color: var(--faint); padding: 20px; }
+.pub-card { padding: 22px; max-width: 560px; margin: 0 auto; }
+.pub-card .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.done-msg { text-align: center; padding: 30px 10px; }
+.done-msg .big { font-size: 48px; }
+.done-msg h2 { margin: 10px 0 6px; }
+.err { color: var(--bad); font-size: 13px; min-height: 18px; }

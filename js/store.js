@@ -1,6 +1,8 @@
 // طبقة البيانات: Supabase لما يكون مضبوط، أو تخزين محلي (وضع التجربة)
 const TABLES = ["clients", "projects", "payments", "pitches"];
 const LOCAL_KEY = "shughli-demo-v1";
+const CACHE_KEY = "shughli-cloud-cache-v1";
+const V3 = ["saved_replies", "attachments"];
 
 const uid = () =>
   (crypto.randomUUID && crypto.randomUUID()) ||
@@ -65,7 +67,40 @@ const cloud = {
     const { data: st, error: se } = await c.from("settings").select("*").maybeSingle();
     out.v2 = !se;
     out.settings = st || {};
+    // تحديث ٣: ردود جاهزة ومرفقات
+    const [r1, r2] = await Promise.all(V3.map((t) => c.from(t).select("*").order("created_at", { ascending: false })));
+    out.v3 = !r1.error && !r2.error;
+    out.saved_replies = r1.data || [];
+    out.attachments = r2.data || [];
+    try { localStorage.setItem(CACHE_KEY, JSON.stringify(out)); } catch {}
     return out;
+  },
+  cached() {
+    try { return JSON.parse(localStorage.getItem(CACHE_KEY)); } catch { return null; }
+  },
+  async userId() {
+    const c = await client();
+    const { data } = await c.auth.getSession();
+    return data.session?.user?.id;
+  },
+  async upload(projectId, file) {
+    const c = await client();
+    const uid = await this.userId();
+    const ext = (file.name.match(/\.([A-Za-z0-9]{1,8})$/) || [, "bin"])[1].toLowerCase();
+    const path = `${uid}/${projectId}/${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+    const { error } = await c.storage.from("files").upload(path, file, { contentType: file.type || undefined, upsert: false });
+    if (error) throw error;
+    return path;
+  },
+  async fileUrl(row) {
+    const c = await client();
+    const { data, error } = await c.storage.from("files").createSignedUrl(row.path, 600, { download: row.name });
+    if (error) throw error;
+    return data.signedUrl;
+  },
+  async removeFile(row) {
+    const c = await client();
+    await c.storage.from("files").remove([row.path]);
   },
   async saveSettings(patch) {
     const c = await client();
@@ -118,7 +153,10 @@ const local = {
       writeLocal(d);
     }
     d.v2 = true;
-    try { d.settings = JSON.parse(localStorage.getItem(LOCAL_KEY + "-settings")) || { monthly_goal: 1500 }; } catch { d.settings = {}; }
+    d.v3 = true;
+    if (!d.saved_replies) { d.saved_replies = demoReplies(); writeLocal(d); }
+    d.attachments ||= [];
+    try { d.settings = JSON.parse(localStorage.getItem(LOCAL_KEY + "-settings")) || { monthly_goal: 1500, hourly_rate: 40, display_name: "مروش · ServUp", bio: "أبحاث، تصميم، وحلول رقمية بلمسة مرتبة وتسليم على الوقت.", portfolio_on: true, requests_on: true }; } catch { d.settings = {}; }
     return d;
   },
   async saveSettings(patch) {
@@ -128,8 +166,16 @@ const local = {
     localStorage.setItem(LOCAL_KEY + "-settings", JSON.stringify(n));
     return n;
   },
+  cached() { return null; },
+  async upload(projectId, file) {
+    if (file.size > 1.5e6) throw new Error("بوضع التجربة الملف لازم يكون أصغر من 1.5MB");
+    return await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file); });
+  },
+  async fileUrl(row) { return row.path; },
+  async removeFile() {},
   async insert(table, row) {
     const d = readLocal() || { clients: [], projects: [], payments: [], pitches: [] };
+    d[table] ||= [];
     const r = { id: uid(), created_at: new Date().toISOString(), ...row };
     d[table].unshift(r);
     writeLocal(d);
@@ -146,6 +192,7 @@ const local = {
     const d = readLocal();
     d[table] = d[table].filter((x) => x.id !== id);
     if (table === "projects") {
+      d.attachments = (d.attachments || []).filter((p) => p.project_id !== id);
       d.payments = d.payments.filter((p) => p.project_id !== id);
       d.pitches.forEach((p) => p.project_id === id && (p.project_id = null));
     }
@@ -159,6 +206,18 @@ export const store = () => (isCloud() ? cloud : local);
 export function resetDemo() {
   localStorage.removeItem(LOCAL_KEY);
 }
+
+export function demoReplies() {
+  const now = new Date().toISOString();
+  return DEFAULT_REPLIES.map(([title, body]) => ({ id: uid(), title, body, created_at: now }));
+}
+export const DEFAULT_REPLIES = [
+  ["ترحيب وأسعار", "أهلين وسهلين 🌷\nشكراً لتواصلك مع ServUp.\nممكن تحكيلي شو المطلوب بالضبط، وقديش عدد الصفحات/الحجم، وإيمتى بدك ياه؟ عشان أعطيك سعر دقيق."],
+  ["تأكيد استلام الطلب", "تمام، وصلني الطلب ✅\nالسعر: ___\nموعد التسليم: ___\nبنبلّش بعد دفع العربون (50%). شكراً لثقتك 🙏"],
+  ["طلب عربون", "مرحبا 🌷 عشان أحجزلك وقت وأبلّش بالشغل، بترجاك تحوّل العربون (50%) وتبعتلي صورة الحوالة. يسلمو!"],
+  ["تسليم الشغل", "يعطيك العافية 🌷\nهاد الشغل جاهز ومرفق هون. راجعه وإذا في أي تعديل بسيط احكيلي.\nوإذا عجبك، بتفرق معي كتير لو تكتبلي رأيك بكلمتين 💙"],
+  ["متابعة عرض", "مرحبا، حبيت أتابع معكم بخصوص العرض اللي بعتتلكم. إذا في أي سؤال أو بدكم نعدّل إشي، أنا جاهزة 🙏"],
+];
 
 /* بيانات تجريبية عشان تشوفي الشكل */
 function demoData() {
@@ -198,6 +257,10 @@ function demoData() {
       status,
       done_at: status === "done" ? ds(monthsAgo, Math.min(orderDay + 6, 28)) : null,
       note: "",
+      minutes: status === "done" ? Math.round(price / 40) * 60 : 0,
+      in_portfolio: status === "done" && price >= 250,
+      portfolio_desc: status === "done" && price >= 250 ? "شغل كامل من الفكرة للتسليم" : null,
+      testimonial: status === "done" && price >= 250 && client.rating >= 4 ? "شغل مرتب وتسليم على الوقت، أنصح فيها جداً 👌" : null,
       created_at: new Date(ds(monthsAgo, orderDay)).toISOString(),
     };
     projects.push(p);
@@ -225,5 +288,6 @@ function demoData() {
     { org: "مركز لغات المستقبل", idea: "إعلانات ممولة لمدة شهرين", contact: "", cost: 0, ask_price: 500, their_offer: 350, final_price: null, status: "rejected", follow_up: null, note: "الميزانية ما بتكفي" },
   ].map((p) => ({ id: uid(), project_id: null, created_at: now.toISOString(), ...p }));
 
-  return { clients, projects, payments, pitches };
+  pitches.push({ id: uid(), project_id: null, created_at: now.toISOString(), org: "هبة ناصر", idea: "بحث تخرج: تصميم استبيان وتحليله", contact: "0597 111 222", cost: null, ask_price: null, their_offer: 300, final_price: null, status: "idea", follow_up: inDays(0), note: "deadline: " + inDays(20), source: "form" });
+  return { clients, projects, payments, pitches, saved_replies: demoReplies(), attachments: [] };
 }

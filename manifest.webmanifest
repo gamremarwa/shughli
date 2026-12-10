@@ -1,11 +1,21 @@
 {
   "name": "شغلي · ServUp",
   "short_name": "شغلي",
+  "id": "./",
   "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "dir": "rtl",
   "lang": "ar",
   "background_color": "#F5F5FA",
   "theme_color": "#1800AD",
-  "icons": [{ "src": "assets/icon.png", "sizes": "512x512", "type": "image/png" }]
+  "icons": [
+    { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "assets/icon.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "assets/icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "مشروع جديد", "url": "./#/projects" },
+    { "name": "العروض", "url": "./#/pitches" }
+  ]
 }

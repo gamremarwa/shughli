@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#1800AD" />
+  <title>معرض أعمال · ServUp</title>
+  <link rel="icon" href="assets/icon.png" />
+  <link href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/public.css" />
+</head>
+<body>
+  <header class="pub-hero"><img src="assets/icon.png" alt="ServUp" /><h1 id="nm">ServUp</h1><p id="bio"></p><div id="cta"></div></header>
+  <main class="pub-main"><div id="list" class="pub-grid"><div class="card work">…</div></div></main>
+  <div class="pub-foot">ServUp · Research &amp; Digital Solution</div>
+  <script src="js/config.js"></script>
+  <script type="module">
+    import { profile, esc, star, requestUrl, $ } from "./js/public.js";
+    const fmt = (d) => d ? new Date(d).toLocaleDateString("ar-SY-u-nu-latn", { month: "long", year: "numeric" }) : "";
+    try {
+      const p = await profile();
+      if (!p || !p.portfolio_on) throw new Error("off");
+      document.title = `معرض أعمال · ${p.name || "ServUp"}`;
+      $("#nm").textContent = p.name || "ServUp";
+      $("#bio").textContent = p.bio || "";
+      if (p.requests_on) $("#cta").innerHTML = `<a class="btn" href="${requestUrl()}">اطلب شغلك هون ✨</a>`;
+      $("#list").innerHTML = p.items.length ? p.items.map((w, i) => `
+        <article class="card work" style="animation-delay:${i * 40}ms">
+          ${w.category ? `<span class="cat">${esc(w.category)}</span>` : ""}
+          <h3>${esc(w.title)}</h3>
+          ${w.desc ? `<p class="d">${esc(w.desc)}</p>` : ""}
+          ${w.testimonial ? `<div class="quote">“${esc(w.testimonial)}”<div class="who">${w.client ? "— " + esc(w.client) : ""}${w.rating ? `<span class="st">${star.repeat(w.rating)}</span>` : ""}</div></div>` : ""}
+          ${w.done_at ? `<small style="color:var(--faint)">${fmt(w.done_at)}</small>` : ""}
+        </article>`).join("") : `<div class="card work" style="grid-column:1/-1;text-align:center">قريباً ✨</div>`;
+    } catch (e) {
+      $("#list").innerHTML = `<div class="card work" style="grid-column:1/-1;text-align:center">هاي الصفحة مش متاحة هلأ</div>`;
+      console.warn(e);
+    }
+  </script>
+</body>
+</html>

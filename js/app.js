@@ -80,6 +80,19 @@ const P = {
   target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
   tag: '<path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.3"/>',
   sheet: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 9h16M4 15h16M10 3v18"/>',
+  bell: '<path d="M6 9a6 6 0 1 1 12 0c0 5 2 6.5 2 6.5H4S6 14 6 9"/><path d="M10 19a2 2 0 0 0 4 0"/>',
+  moon: '<path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  play: '<path d="M7 4.5v15l12-7.5z"/>',
+  pause: '<path d="M8 5v14M16 5v14"/>',
+  clip: '<path d="m20 11.5-8.4 8.4a5 5 0 0 1-7-7L13 4.5a3.4 3.4 0 0 1 4.8 4.8l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4L14.5 7.8"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
+  link: '<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3.2-3.2a4.5 4.5 0 0 0-6.4-6.4L12 5.6"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3.2 3.2a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/>',
+  calc: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 18h4"/>',
+  msg: '<path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V6a1 1 0 0 1 1-1z"/><path d="M8 10h8M8 13h5"/>',
+  tools: '<path d="M14.7 6.3a4 4 0 0 0 5 5L21 13l-8 8-3-3 1.3-1.3a4 4 0 0 0-5-5L3 11l8-8z"/>',
+  inbox: '<path d="M3 13h5l1.5 3h5L16 13h5"/><path d="M5 5h14l2 8v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-6z"/>',
+  eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   star: '<path d="M12 2.8l2.8 5.8 6.4.9-4.6 4.5 1.1 6.3L12 17.3l-5.7 3 1.1-6.3-4.6-4.5 6.4-.9z"/>',
 };
 const ic = (n, cls = "i") => `<svg class="${cls}" viewBox="0 0 24 24">${P[n] || ""}</svg>`;
@@ -91,7 +104,7 @@ const initials = (name) => esc((name || "؟").trim().charAt(0));
 
 /* ================= الحالة ================= */
 const S = {
-  data: { clients: [], projects: [], payments: [], pitches: [] },
+  data: { clients: [], projects: [], payments: [], pitches: [], saved_replies: [], attachments: [] },
   user: null,
   projFilter: "active",
   projQuery: "",
@@ -102,6 +115,9 @@ const S = {
   calMonth: thisMonth(),
   settings: {},
   v2: false,
+  v3: false,
+  offline: false,
+  tool: "calc",
 };
 const db = store();
 
@@ -149,6 +165,7 @@ function dueBadge(p) {
 
 /* ================= تواصل مع البيانات ================= */
 async function act(fn, okMsg) {
+  if (S.offline || !navigator.onLine && isCloud()) { toast("ما في نت هلأ، جربي لما يرجع", true); throw new Error("offline"); }
   try {
     const r = await fn();
     if (okMsg) toast(okMsg);
@@ -175,6 +192,7 @@ async function del(table, id) {
   await db.remove(table, id);
   S.data[table] = S.data[table].filter((x) => x.id !== id);
   if (table === "projects") {
+    S.data.attachments = S.data.attachments.filter((p) => p.project_id !== id);
     S.data.payments = S.data.payments.filter((p) => p.project_id !== id);
     S.data.pitches.forEach((p) => p.project_id === id && (p.project_id = null));
   }
@@ -250,18 +268,23 @@ const NAV = [
   ["clients", "الزباين", "users"],
   ["pitches", "العروض", "bulb"],
   ["stats", "الإحصائيات", "chart"],
+  ["tools", "أدوات", "tools"],
 ];
 const route = () => (location.hash.replace(/^#\/?/, "") || "home").split("/")[0];
 
 function render() {
   const r = NAV.some((n) => n[0] === route()) ? route() : "home";
-  const pages = { home: pageHome, projects: pageProjects, clients: pageClients, pitches: pagePitches, stats: pageStats };
+  const pages = { home: pageHome, projects: pageProjects, clients: pageClients, pitches: pagePitches, stats: pageStats, tools: pageTools };
   const { title, sub, html } = pages[r]();
   const fabLabel = { clients: "زبون جديد", pitches: "عرض جديد" }[r] || "مشروع جديد";
+  const nAlerts = alerts().filter((a) => !a.seen).length;
+  const bell = `<button class="icon-btn bell" data-act="alerts" aria-label="التنبيهات">${ic("bell")}${nAlerts ? `<span class="dot num">${nAlerts}</span>` : ""}</button>`;
+  const tools = `<button class="icon-btn" data-act="search" aria-label="بحث سريع" title="بحث سريع (Ctrl+K)">${ic("search")}</button>${bell}<button class="icon-btn" data-act="theme" aria-label="الوضع الليلي">${ic(isDark() ? "sun" : "moon")}</button>`;
   $("#app").innerHTML = `
   <div class="shell">
     <aside class="side">
       <div class="brand"><img src="assets/icon.png" alt="" /><div>شغلي<small>ServUp · لوحة شغلي الخاصة</small></div></div>
+      <div class="side-tools">${tools}</div>
       <nav>${NAV.map(([k, l, i]) => `<a href="#/${k}" class="${k === r ? "on" : ""}">${ic(i)}${l}</a>`).join("")}</nav>
       <button class="new" data-act="fab">${ic("plus")} ${fabLabel}</button>
       <div class="bottom">
@@ -273,11 +296,13 @@ function render() {
       <header class="topbar">
         <div class="topbar-row">
           <div class="brand"><img src="assets/icon.png" alt="" /><div>شغلي<small>ServUp</small></div></div>
-          <button class="icon-btn" data-act="settings" aria-label="الإعدادات">${ic("cog")}</button>
+          <div class="tb-actions">${tools}<button class="icon-btn" data-act="settings" aria-label="الإعدادات">${ic("cog")}</button></div>
         </div>
         <div class="page-title"><h1>${title}</h1>${sub ? `<p>${sub}</p>` : ""}</div>
       </header>
       <div class="lift">
+        ${timerPill()}
+        ${S.offline ? `<div class="demo-banner off">${ic("alert")}<span><b>ما في نت:</b> عم تشوفي آخر نسخة محفوظة على هاد الجهاز. التعديل برجع يشتغل لما يرجع النت.</span></div>` : ""}
         ${!isCloud() ? `<div class="demo-banner">${ic("alert")}<span><b>وضع التجربة:</b> هاي بيانات تجريبية ومحفوظة على هاد الجهاز بس. لما نربط قاعدة البيانات بتصير بياناتك الحقيقية على كل أجهزتك.</span></div>` : ""}
         ${html}
       </div>
@@ -286,6 +311,7 @@ function render() {
     <button class="fab" data-act="fab">${ic("plus")} ${fabLabel}</button>
   </div>`;
   bindPage(r);
+  startTick();
 }
 
 /* ---------- الرئيسية ---------- */
@@ -464,6 +490,11 @@ function projectForm(p = {}, presetClient) {
       </div>
       ${field("الحالة", `<div class="seg" data-seg="status"><button type="button" data-v="active" class="${p.status !== "done" ? "on" : ""}">قيد المعالجة</button><button type="button" data-v="done" class="${p.status === "done" ? "on" : ""}">Done ✓</button></div><input type="hidden" name="status" value="${p.status || "active"}" />`)}
       ${field("ملاحظات", `<textarea name="note" placeholder="أي تفاصيل بدك تتذكريها">${esc(p.note || "")}</textarea>`, { opt: true })}
+      ${S.v3 ? `<div class="group">
+        <label class="check"><input type="checkbox" name="in_portfolio" ${p.in_portfolio ? "checked" : ""} /> ${ic("star")} اعرضيه بمعرض أعمالي</label>
+        ${field("وصف قصير للمعرض", `<input name="portfolio_desc" value="${esc(p.portfolio_desc || "")}" placeholder="مثلاً: هوية كاملة من لوغو لسوشال ميديا" />`, { opt: true })}
+        ${field("رأي الزبون", `<textarea name="testimonial" placeholder="الكلام اللي حكاه الزبون عن شغلك">${esc(p.testimonial || "")}</textarea>`, { opt: true, hint: "بيطلع بالمعرض مع أول اسم الزبون وتقييمه بس" })}
+      </div>` : ""}
     </form>`,
     foot: `<button class="btn btn-primary" data-save>${ic("check")} ${isNew ? "ضيفي المشروع" : "احفظي"}</button><button class="btn btn-soft" data-close>إلغاء</button>`,
     onMount(ov) {
@@ -494,6 +525,7 @@ function projectForm(p = {}, presetClient) {
               note: v.note || null,
             };
             if (S.v2) { row.cost = toNum(v.cost); row.category = (v.category || "").trim() || null; }
+            if (S.v3) { row.in_portfolio = !!v.in_portfolio; row.portfolio_desc = v.portfolio_desc || null; row.testimonial = v.testimonial || null; }
             if (isNew) {
               const np = await ins("projects", row);
               const paid = toNum(v.paid);
@@ -616,6 +648,8 @@ function projectDetail(id) {
       </div>
       ${p.done_at ? `<p style="margin:-4px 0 14px;font-size:13px;color:var(--ok)">${ic("done")} خلص بتاريخ ${fmtDate(p.done_at)}</p>` : ""}
       ${p.note ? `<div class="ccard" style="padding:0;cursor:default;margin-bottom:14px"><div class="note">${esc(p.note)}</div></div>` : ""}
+      ${S.v3 ? timerBlock(p) : ""}
+      ${S.v3 ? filesBlock(p) : ""}
       <div class="group">
         <div class="group-t">${ic("wallet")} الدفعات</div>
         <div>${pays.length ? pays.map((x) => `
@@ -648,6 +682,7 @@ function projectDetail(id) {
         close(); setTimeout(() => projectDetail(p.id), 200);
       }));
       ov.querySelector("[data-toggle]").onclick = async () => { close(); await toggleDone(p.id); };
+      if (S.v3) { bindTimer(ov, p, close); bindFiles(ov, p, close); }
       ov.querySelector("[data-receipt]").onclick = () => openReceipt(p.id);
       ov.querySelector("[data-wa]")?.addEventListener("click", () => waReminder(p.client_id));
       ov.querySelector("[data-edit]").onclick = () => { close(); setTimeout(() => projectForm(p), 200); };
@@ -684,7 +719,9 @@ async function toggleDone(id) {
   const done = p.status !== "done";
   let got = 0;
   await act(async () => {
-    await upd("projects", id, { status: done ? "done" : "active", done_at: done ? today() : null });
+    const patch = { status: done ? "done" : "active", done_at: done ? today() : null };
+    if (done && p.timer_started_at) Object.assign(patch, stopPatch(p));
+    await upd("projects", id, patch);
     if (done) got = await settleDone(id);
     else await unsettle(id);
   }, done ? "يعطيكِ العافية، خلص ✓" : "رجع قيد المعالجة");
@@ -826,7 +863,8 @@ function pitchCard(p, i = 0) {
   return `
   <div class="card pitch" data-act="pitch" data-id="${p.id}" style="animation-delay:${Math.min(i, 10) * 30}ms">
     <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">
-      <div style="min-width:0"><h3 style="font-size:16px">${esc(p.org)}</h3><div class="idea">${esc(p.idea || "")}</div></div>
+      <div style="min-width:0"><h3 style="font-size:16px">${esc(p.org)}</h3><div class="idea">${esc(p.idea || "")}</div>
+        ${p.source === "form" ? `<div class="form-tag">${ic("inbox")} طلب من فورم الزباين${p.contact ? " · " + esc(p.contact) : ""}${deadlineOf(p) ? " · بدهم ياه قبل " + fmtDate(deadlineOf(p)) : ""}</div>` : ""}</div>
       ${pitchBadge(p.status)}
     </div>
     <div class="steps ${p.status === "rejected" ? "rej" : p.status === "accepted" ? "acc" : ""}">${[1, 2, 3, 4].map((n) => `<i class="${n <= stepIdx ? "on" : ""}"></i>`).join("")}</div>
@@ -991,11 +1029,13 @@ function pageStats() {
     </div>
     ${S.v2 ? `<div class="kpis kpis-2">
       <div class="card kpi"><div class="ico" style="color:var(--ok)">${ic("trend")}</div><div class="lbl">صافي الربح</div><div class="val" style="color:var(--ok)">${money(st.net)}</div><div class="sub">الدخل ناقص التكاليف</div></div>
+      ${S.v3 ? hourlyKpi(k) : ""}
       <div class="card kpi"><div class="ico">${ic("coins")}</div><div class="lbl">التكاليف</div><div class="val">${money(st.costs)}</div><div class="sub">${st.income ? Math.round((st.costs / st.income) * 100) + "% من الدخل" : ""}</div></div>
       ${settings.goal ? `<div class="card kpi"><div class="ico">${ic("target")}</div><div class="lbl">الهدف الشهري</div><div class="val num">${Math.round((st.income / settings.goal) * 100)}%</div><div class="goal light"><div class="goal-bar"><i style="width:${Math.min(100, Math.round((st.income / settings.goal) * 100))}%"></i></div></div><div class="sub">من ${money(settings.goal, false)}</div></div>` : ""}
     </div>` : ""}
     <div class="section"><h2>مقارنة الشهور</h2><span class="s" style="font-size:12px;color:var(--faint)">اكبسي على أي شهر</span></div>
     <div class="card chart">${barChart(k, window.innerWidth < 560 ? 6 : 12)}</div>
+    ${yearCompare(year)}
     <div class="dash-cols">
       <div>
         <div class="section"><h2>مين دفع بشهر ${Number(k.slice(5))}</h2></div>
@@ -1180,6 +1220,13 @@ function settingsSheet() {
         ${field("رمز العملة", `<input id="cur" value="${esc(settings.cur)}" />`, { hint: "₪ أو $ أو د.أ" })}
         ${field("مفتاح الدولة (واتساب)", `<input id="cc" inputmode="numeric" dir="ltr" value="${esc(settings.cc)}" />`, { hint: "970 فلسطين · 972 · 962 الأردن" })}
       </div>
+      ${S.v3 ? field(`${ic("clock")} سعر ساعتك المستهدف`, `<input id="hrate" inputmode="decimal" placeholder="مثلاً 40" value="${S.settings.hourly_rate || ""}" />`, { hint: "بقارنلك فيه سعر الساعة الفعلي لكل مشروع، وبتستعمله حاسبة التسعير" }) : ""}
+      <div class="group">
+        <div class="group-t">${ic("moon")} الشكل والتنبيهات</div>
+        <div class="seg" id="themeseg">${[["auto", "حسب الجهاز"], ["light", "فاتح"], ["dark", "ليلي"]].map(([k, l]) => `<button type="button" data-v="${k}" class="${(localStorage.getItem("shughli-theme") || "auto") === k ? "on" : ""}">${l}</button>`).join("")}</div>
+        ${"Notification" in window ? (Notification.permission === "granted" ? `<p style="margin:0;font-size:13px;color:var(--ok)">${ic("bell")} التنبيهات شغالة على هاد الجهاز</p>` : `<button class="btn btn-silver" data-notif>${ic("bell")} فعّلي تنبيهات التسليم والديون</button>`) : ""}
+        <p style="margin:0;font-size:12.5px;color:var(--muted)">📲 لتثبيت شغلي كتطبيق: من المتصفح اختاري "إضافة إلى الشاشة الرئيسية" / Install.</p>
+      </div>
       <div class="group">
         <div class="group-t">${ic("down")} نسخة احتياطية</div>
         <p style="margin:0;font-size:13px">نزّلي كل بياناتك بملف، واحتفظي فيه بمكان آمن.</p>
@@ -1194,13 +1241,20 @@ function settingsSheet() {
     foot: `<button class="btn btn-primary" data-save>${ic("check")} احفظي</button>`,
     onMount(ov, close) {
       ov.querySelector("[data-excel]").onclick = exportExcel;
+      ov.querySelectorAll("#themeseg button").forEach((b) => (b.onclick = () => {
+        localStorage.setItem("shughli-theme", b.dataset.v); applyTheme(); render();
+        ov.querySelectorAll("#themeseg button").forEach((x) => x.classList.toggle("on", x === b));
+      }));
+      ov.querySelector("[data-notif]")?.addEventListener("click", async () => { await enableNotifications(); close(); });
       ov.querySelector("[data-save]").onclick = async () => {
         const cur = ov.querySelector("#cur").value.trim();
         const goal = toNum(ov.querySelector("#goal").value);
         settings.cur = cur;
         settings.cc = (ov.querySelector("#cc").value || "970").replace(/\D/g, "");
         try {
-          if (S.v2 || !isCloud()) S.settings = await db.saveSettings({ monthly_goal: goal, currency: cur });
+          const patch = { monthly_goal: goal, currency: cur };
+          if (S.v3) patch.hourly_rate = toNum(ov.querySelector("#hrate").value);
+          if (S.v2 || !isCloud()) S.settings = await db.saveSettings(patch);
           close(); render(); toast("انحفظ ✓");
         } catch (e) { toast("ما انحفظ الهدف: " + (e.message || e), true); }
       };
@@ -1218,12 +1272,433 @@ function settingsSheet() {
   });
 }
 
+/* ================= الوضع الليلي ================= */
+const isDark = () => document.documentElement.dataset.theme === "dark";
+function applyTheme() {
+  const m = localStorage.getItem("shughli-theme") || "auto";
+  const dark = m === "dark" || (m === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#0b0a1f" : "#1800AD");
+}
+function cycleTheme() {
+  localStorage.setItem("shughli-theme", isDark() ? "light" : "dark");
+  applyTheme(); render();
+}
+matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => { applyTheme(); S.user && render(); });
+
+/* ================= التنبيهات ================= */
+const deadlineOf = (p) => ((p.note || "").match(/^deadline: (\d{4}-\d{2}-\d{2})/) || [])[1];
+const weekKey = () => { const d = new Date(); return d.getFullYear() + "w" + Math.floor((d - new Date(d.getFullYear(), 0, 1)) / 6048e5); };
+const seenSet = () => { try { return new Set(JSON.parse(localStorage.getItem("shughli-seen") || "[]")); } catch { return new Set(); } };
+function alerts() {
+  const out = [], t = today(), seen = seenSet();
+  const add = (o) => out.push({ ...o, seen: seen.has(o.key) });
+  S.data.projects.filter((p) => p.status === "active" && p.due_date).forEach((p) => {
+    const d = daysUntil(p.due_date), who = clientById(p.client_id)?.name || "";
+    if (d === 1) add({ key: `d1:${p.id}:${t}`, lvl: "soon", icon: "clock", t: `التسليم بكرة: ${p.title}`, s: who, act: "project", id: p.id });
+    else if (d === 0) add({ key: `d0:${p.id}:${t}`, lvl: "soon", icon: "clock", t: `التسليم اليوم: ${p.title}`, s: who, act: "project", id: p.id });
+    else if (d < 0) add({ key: `late:${p.id}:${t}`, lvl: "late", icon: "alert", t: `متأخر ${-d} يوم: ${p.title}`, s: who, act: "project", id: p.id });
+  });
+  S.data.pitches.filter((p) => p.source === "form" && p.status === "idea").forEach((p) =>
+    add({ key: `req:${p.id}`, lvl: "new", icon: "inbox", t: `طلب جديد من ${p.org}`, s: p.idea || "", act: "pitch", id: p.id }));
+  const owe = {};
+  S.data.projects.forEach((p) => { const o = owedOf(p); if (o > 0 && p.client_id) owe[p.client_id] = (owe[p.client_id] || 0) + o; });
+  Object.entries(owe).sort((a, b) => b[1] - a[1]).forEach(([cid, amt]) =>
+    add({ key: `owe:${cid}:${weekKey()}`, lvl: "owe", icon: "coins", t: `${clientById(cid)?.name} عليه ${money(amt, false)}`, s: "ذكّريه بلطف", act: "client", id: cid, wa: cid }));
+  S.data.pitches.filter((p) => p.follow_up && ["idea", "sent", "negotiating"].includes(p.status) && p.source !== "form" && daysUntil(p.follow_up) <= 0).forEach((p) =>
+    add({ key: `fu:${p.id}:${t}`, lvl: "soon", icon: "bulb", t: `تابعي مع ${p.org}`, s: p.idea || "", act: "pitch", id: p.id }));
+  return out;
+}
+function alertsSheet() {
+  const list = alerts();
+  localStorage.setItem("shughli-seen", JSON.stringify(list.map((a) => a.key)));
+  const perm = "Notification" in window ? Notification.permission : "unsupported";
+  sheet({
+    title: "التنبيهات",
+    body: `${perm === "default" ? `<div class="notif-ask">${ic("bell")}<div class="grow"><b>بدك تنبيهات على الجهاز؟</b><div>بيوصلك تذكير قبل التسليم بيوم، وبالمصاري اللي لسا ما انقبضت</div></div><button class="btn btn-primary btn-sm" data-perm>فعّليها</button></div>` : ""}
+      <div class="card list">${list.length ? list.map((a) => `
+        <div class="row alert-row ${a.seen ? "" : "unseen"}" data-go="${a.act}" data-id="${a.id}">
+          <div class="avatar a-${a.lvl}">${ic(a.icon)}</div>
+          <div class="grow"><div class="t">${esc(a.t).replace(/&lt;span class=&quot;num&quot;&gt;|&lt;\/span&gt;|&lt;small&gt;|&lt;\/small&gt;/g, "")}</div>${a.s ? `<div class="s">${esc(a.s)}</div>` : ""}</div>
+          ${a.wa ? `<button class="btn btn-wa btn-sm" data-wa="${a.wa}">${ic("wa")}</button>` : ""}
+        </div>`).join("") : `<div class="empty">${ic("bell")}ما في إشي بستناكِ، روقي ☕</div>`}</div>`,
+    onMount(ov, close) {
+      ov.querySelector("[data-perm]")?.addEventListener("click", async () => { await enableNotifications(); close(); });
+      ov.querySelectorAll("[data-wa]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); waReminder(b.dataset.wa); }));
+      ov.querySelectorAll("[data-go]").forEach((r) => (r.onclick = () => {
+        close();
+        const { go, id } = r.dataset;
+        setTimeout(() => go === "project" ? projectDetail(id) : go === "client" ? clientSheet(clientById(id)) : pitchSheet(S.data.pitches.find((p) => p.id === id)), 200);
+      }));
+    },
+  });
+  setTimeout(render, 250);
+}
+async function enableNotifications() {
+  if (!("Notification" in window)) return toast("المتصفح هاد ما بيدعم التنبيهات. ثبّتي شغلي على الشاشة الرئيسية وجربي", true);
+  const r = await Notification.requestPermission();
+  if (r === "granted") { localStorage.removeItem("shughli-notified"); toast("تمام، التنبيهات شغالة 🔔"); systemNotify(); }
+  else toast("ما انسمحت التنبيهات. بتقدري تفعّليها من إعدادات المتصفح", true);
+}
+async function systemNotify() {
+  if (!("Notification" in window) || Notification.permission !== "granted") return;
+  const t = today();
+  if (localStorage.getItem("shughli-notified") === t) return;
+  const list = alerts();
+  const due = list.filter((a) => a.key.startsWith("d1:") || a.key.startsWith("d0:") || a.key.startsWith("late:"));
+  const req = list.filter((a) => a.lvl === "new");
+  const owe = list.filter((a) => a.lvl === "owe");
+  const lines = [...due.slice(0, 3).map((a) => a.t), req.length ? `📥 ${req.length} طلب جديد من الزباين` : "", owe.length ? `💰 ${owe.length} زباين عليهم مصاري` : ""].filter(Boolean);
+  if (!lines.length) return;
+  localStorage.setItem("shughli-notified", t);
+  const opts = { body: lines.join("\n"), icon: "assets/icon.png", badge: "assets/icon.png", tag: "shughli-daily", dir: "rtl", lang: "ar" };
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    if (reg) await reg.showNotification("شغلي · تذكير اليوم", opts);
+    else new Notification("شغلي · تذكير اليوم", opts);
+  } catch (e) { console.warn(e); }
+}
+
+/* ================= بحث سريع ================= */
+const normA = (x) => String(x || "").toLowerCase().replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي");
+function searchSheet() {
+  sheet({
+    title: "بحث سريع",
+    body: `<label class="search big">${ic("search")}<input id="gq" placeholder="مشروع، زبون، عرض، رد جاهز…" autocomplete="off" /></label><div id="gres" class="gres"></div>`,
+    onMount(ov, close) {
+      const inp = ov.querySelector("#gq"), box = ov.querySelector("#gres");
+      const run = () => {
+        const q = normA(inp.value.trim());
+        if (!q) { box.innerHTML = `<div class="empty" style="padding:18px">${ic("search")}اكتبي أي كلمة: اسم زبون، مادة، مؤسسة…</div>`; return; }
+        const has = (...xs) => normA(xs.join(" ")).includes(q);
+        const groups = [
+          ["المشاريع", S.data.projects.filter((p) => has(p.title, clientById(p.client_id)?.name, p.note, p.category)).slice(0, 8).map((p) => ({ go: "project", id: p.id, i: "folder", t: p.title, s: `${clientById(p.client_id)?.name || ""} · ${money(p.price, false)}` }))],
+          ["الزباين", S.data.clients.filter((c) => has(c.name, c.note, c.phone)).slice(0, 6).map((c) => ({ go: "client", id: c.id, i: "user", t: c.name, s: `${clientStats(c.id).count} مشاريع` }))],
+          ["العروض", S.data.pitches.filter((p) => has(p.org, p.idea, p.note, p.contact)).slice(0, 6).map((p) => ({ go: "pitch", id: p.id, i: "bulb", t: p.org, s: p.idea || "" }))],
+          ["ردود جاهزة", S.data.saved_replies.filter((r) => has(r.title, r.body)).slice(0, 5).map((r) => ({ go: "reply", id: r.id, i: "msg", t: r.title, s: r.body.slice(0, 60) }))],
+        ].filter((g) => g[1].length);
+        box.innerHTML = groups.length ? groups.map(([h, items]) => `<div class="g-h">${h}</div><div class="card list">${items.map((x) => `
+          <div class="row" data-go="${x.go}" data-id="${x.id}"><div class="avatar">${ic(x.i)}</div><div class="grow"><div class="t">${esc(x.t)}</div><div class="s">${esc(x.s)}</div></div></div>`).join("")}</div>`).join("")
+          : `<div class="empty" style="padding:18px">${ic("search")}ما لقيت إشي بـ "${esc(inp.value)}"</div>`;
+        box.querySelectorAll("[data-go]").forEach((r) => (r.onclick = () => {
+          close();
+          const { go, id } = r.dataset;
+          setTimeout(() => {
+            if (go === "project") projectDetail(id);
+            else if (go === "client") clientSheet(clientById(id));
+            else if (go === "pitch") pitchSheet(S.data.pitches.find((p) => p.id === id));
+            else replySheet(S.data.saved_replies.find((x) => x.id === id));
+          }, 200);
+        }));
+      };
+      inp.addEventListener("input", run); run();
+      setTimeout(() => inp.focus(), 200);
+    },
+  });
+}
+document.addEventListener("keydown", (e) => {
+  const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName);
+  if (((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") || (e.key === "/" && !typing)) {
+    if (!S.user) return;
+    e.preventDefault(); closeTop && closeTop(); searchSheet();
+  }
+});
+
+/* ================= مؤقت الشغل ================= */
+const runSecs = (p) => (p.timer_started_at ? Math.max(0, (Date.now() - new Date(p.timer_started_at)) / 1000) : 0);
+const totalMin = (p) => Number(p.minutes || 0) + runSecs(p) / 60;
+const fmtDur = (min) => { min = Math.round(min); const h = Math.floor(min / 60), m = min % 60; return h ? `${h} س${m ? ` ${m} د` : ""}` : `${m} د`; };
+const fmtClock = (secs) => { secs = Math.floor(secs); const h = Math.floor(secs / 3600), m = Math.floor((secs % 3600) / 60), s = secs % 60; return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`; };
+const stopPatch = (p) => ({ minutes: Math.round(totalMin(p)), timer_started_at: null });
+const hourlyOf = (p) => { const h = totalMin(p) / 60; return h >= 0.25 ? Number(p.price || 0) / h : null; };
+async function toggleTimer(id) {
+  const p = projectById(id);
+  if (p.timer_started_at) return act(() => upd("projects", id, stopPatch(p)), `وقفت المؤقت · ${fmtDur(totalMin(p))} لهلأ`);
+  await act(async () => {
+    for (const o of S.data.projects.filter((x) => x.timer_started_at && x.id !== id)) await upd("projects", o.id, stopPatch(o));
+    await upd("projects", id, { timer_started_at: new Date().toISOString() });
+  }, "المؤقت شغال ⏱️ بالتوفيق!");
+}
+function timerPill() {
+  const p = S.data.projects.find((x) => x.timer_started_at);
+  if (!p) return "";
+  return `<div class="timer-pill" data-act="timerpill" data-id="${p.id}"><span class="pulse"></span>${ic("clock")}<span class="grow">شغالة على <b>${esc(p.title)}</b></span><b class="num" data-tick="${p.timer_started_at}">${fmtClock(runSecs(p))}</b>
+    <button class="btn btn-sm btn-pause" data-act="timer" data-id="${p.id}">${ic("pause")} وقّفي</button></div>`;
+}
+let tickT = null;
+function startTick() {
+  if (tickT) return;
+  tickT = setInterval(() => document.querySelectorAll("[data-tick]").forEach((el) => {
+    const base = Number(el.dataset.base || 0) * 60;
+    el.textContent = fmtClock(base + (Date.now() - new Date(el.dataset.tick)) / 1000);
+  }), 1000);
+}
+function timerBlock(p) {
+  const run = !!p.timer_started_at, hr = hourlyOf(p), target = Number(S.settings.hourly_rate) || 0;
+  return `<div class="group timer-box">
+    <div class="group-t">${ic("clock")} وقت الشغل</div>
+    <div class="tb-row">
+      <div class="grow"><div class="tb-time num" ${run ? `data-tick="${p.timer_started_at}" data-base="${Number(p.minutes || 0)}"` : ""}>${run ? fmtClock(totalMin(p) * 60) : fmtDur(totalMin(p))}</div>
+        <div class="s">${hr ? `يعني <b class="num">${money(hr, false)}</b> بالساعة${target ? (hr >= target ? ` · <span style="color:var(--ok)">فوق هدفك (${fmtN(target)}) 👌</span>` : ` · <span style="color:var(--warn)">أقل من هدفك (${fmtN(target)})</span>`) : ""}` : "شغّلي المؤقت وانتِ شغالة، وبحسبلك قديش طالعة الساعة"}</div></div>
+      <button class="btn ${run ? "btn-pause" : "btn-primary"}" data-timer>${ic(run ? "pause" : "play")} ${run ? "وقّفي" : "ابدأي"}</button>
+    </div>
+    <div class="tb-add"><span>نسيتي تشغّليه؟ ضيفي:</span>${[15, 30, 60, 120].map((m) => `<button class="chip" data-addmin="${m}">+${m < 60 ? m + "د" : m / 60 + "س"}</button>`).join("")}${p.minutes ? `<button class="chip" data-addmin="reset">صفّري</button>` : ""}</div>
+  </div>`;
+}
+function bindTimer(ov, p, close) {
+  const reopen = () => { close(); setTimeout(() => projectDetail(p.id), 200); };
+  ov.querySelector("[data-timer]").onclick = async () => { await toggleTimer(p.id); reopen(); };
+  ov.querySelectorAll("[data-addmin]").forEach((b) => (b.onclick = async () => {
+    const v = b.dataset.addmin;
+    await act(() => upd("projects", p.id, { minutes: v === "reset" ? 0 : Number(p.minutes || 0) + Number(v) }), "انحفظ الوقت ✓");
+    reopen();
+  }));
+}
+function hourlyKpi(k) {
+  const ps = S.data.projects.filter((p) => p.status === "done" && monthKey(p.done_at) === k && Number(p.minutes) > 0);
+  const hrs = ps.reduce((a, p) => a + Number(p.minutes) / 60, 0);
+  const val = hrs ? ps.reduce((a, p) => a + Number(p.price || 0), 0) / hrs : 0;
+  return `<div class="card kpi"><div class="ico">${ic("clock")}</div><div class="lbl">سعر ساعتك الفعلي</div><div class="val">${hrs ? money(val) : "—"}</div><div class="sub">${hrs ? `${fmtDur(hrs * 60)} شغل بـ ${ps.length} مشاريع` : "شغّلي المؤقت عالمشاريع"}</div></div>`;
+}
+
+/* ================= المرفقات ================= */
+const filesOf = (pid) => S.data.attachments.filter((a) => a.project_id === pid);
+const fmtSize = (b) => (b > 1e6 ? (b / 1e6).toFixed(1) + " MB" : Math.max(1, Math.round(b / 1e3)) + " KB");
+function filesBlock(p) {
+  const fs = filesOf(p.id);
+  return `<div class="group">
+    <div class="group-t">${ic("clip")} ملفات المشروع</div>
+    ${fs.length ? `<div class="files">${fs.map((f) => `<div class="file"><button class="grow f-open" data-open="${f.id}">${ic("clip")}<span><b>${esc(f.name)}</b><small>${f.size ? fmtSize(f.size) + " · " : ""}${fmtDate((f.created_at || "").slice(0, 10))}</small></span></button>
+      <button class="btn btn-ghost btn-sm" data-delfile="${f.id}" aria-label="احذفي">${ic("trash")}</button></div>`).join("")}</div>` : `<div class="s" style="font-size:13px;color:var(--faint)">ملفات الزبون أو الشغل المسلّم، بتضل محفوظة هون</div>`}
+    <label class="btn btn-silver upl">${ic("up")} ارفعي ملف<input type="file" multiple hidden data-upload /></label>
+  </div>`;
+}
+function bindFiles(ov, p, close) {
+  const reopen = () => { close(); setTimeout(() => projectDetail(p.id), 200); };
+  ov.querySelector("[data-upload]").onchange = async (e) => {
+    const files = [...e.target.files];
+    if (!files.length) return;
+    if (files.some((f) => f.size > 50e6)) return toast("الملف أكبر من 50MB", true);
+    toast(`عم برفع ${files.length} ملف…`);
+    try {
+      await act(async () => {
+        for (const f of files) {
+          const path = await db.upload(p.id, f);
+          await ins("attachments", { project_id: p.id, name: f.name, path, size: f.size });
+        }
+      }, "انرفعت الملفات 📎");
+      reopen();
+    } catch {}
+  };
+  ov.querySelectorAll("[data-open]").forEach((b) => (b.onclick = async () => {
+    const f = S.data.attachments.find((x) => x.id === b.dataset.open);
+    const w = isCloud() ? window.open("", "_blank") : null;
+    try {
+      const url = await db.fileUrl(f);
+      if (w) w.location = url;
+      else { const a = document.createElement("a"); a.href = url; a.download = f.name; a.click(); }
+    } catch (e) { w && w.close(); toast("ما قدرت أفتح الملف: " + (e.message || e), true); }
+  }));
+  ov.querySelectorAll("[data-delfile]").forEach((b) => (b.onclick = async () => {
+    const f = S.data.attachments.find((x) => x.id === b.dataset.delfile);
+    await act(async () => { await db.removeFile(f); await del("attachments", f.id); }, "انحذف الملف");
+    reopen();
+  }));
+}
+
+/* ================= رسوم السنة ================= */
+function yearCompare(year) {
+  const prevY = String(Number(year) - 1);
+  const keysOf = (y) => Array.from({ length: 12 }, (_, i) => `${y}-${String(i + 1).padStart(2, "0")}`);
+  const cur = keysOf(year).map(monthIncome), prev = keysOf(prevY).map(monthIncome);
+  const max = Math.max(1, ...cur, ...prev);
+  const W = 640, H = 210, padT = 14, padB = 26, gw = W / 12, bw = Math.min(16, gw / 3);
+  const hgt = (v) => (v ? Math.max(3, ((H - padT - padB) * v) / max) : 0);
+  const bars = cur.map((v, i) => {
+    const cx = W - (i + 0.5) * gw;
+    const hp = hgt(prev[i]), hc = hgt(v);
+    return `<g><rect class="yb-prev" x="${cx + 1}" y="${H - padB - hp}" width="${bw}" height="${hp}" rx="4"><title>${MONTHS[i]} ${prevY}: ${money(prev[i], false)}</title></rect>
+      <rect class="yb-cur" x="${cx - bw - 1}" y="${H - padB - hc}" width="${bw}" height="${hc}" rx="4"><title>${MONTHS[i]} ${year}: ${money(v, false)}</title></rect>
+      <text x="${cx}" y="${H - 7}" text-anchor="middle">${i + 1}</text></g>`;
+  });
+  const last = year === thisMonth().slice(0, 4) ? Number(thisMonth().slice(5)) : 12;
+  const rows = [];
+  for (let i = last - 1; i >= 0; i--) {
+    const v = cur[i], before = i ? cur[i - 1] : monthIncome(`${prevY}-12`), ly = prev[i];
+    const pct = (a, b) => (b ? Math.round(((a - b) / b) * 100) : null);
+    const cell = (x) => (x === null ? `<span class="dim">—</span>` : `<span class="${x >= 0 ? "up" : "dn"}">${x >= 0 ? "▲" : "▼"} ${Math.abs(x)}%</span>`);
+    rows.push(`<tr><td>${MONTHS[i]}</td><td class="num"><b>${fmtN(v)}</b></td><td>${cell(pct(v, before))}</td><td>${cell(pct(v, ly))}</td></tr>`);
+  }
+  const tot = cur.reduce((a, b) => a + b, 0), totPrevSame = prev.slice(0, last).reduce((a, b) => a + b, 0);
+  return `<div class="section"><h2>سنة ${year} مقابل ${prevY}</h2><span class="legend"><span><i style="background:var(--royal)"></i>${year}</span><span><i style="background:var(--silver)"></i>${prevY}</span></span></div>
+    <div class="card chart ychart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="مقارنة السنة"><line x1="0" x2="${W}" y1="${H - padB}" y2="${H - padB}" class="axis"/>${bars.join("")}</svg>
+      <div class="y-sum">${totPrevSame ? `لحد هلأ ${fmtN(tot)} مقابل ${fmtN(totPrevSame)} بنفس الفترة السنة الماضية · <b class="${tot >= totPrevSame ? "up" : "dn"}">${tot >= totPrevSame ? "▲" : "▼"} ${Math.abs(Math.round(((tot - totPrevSame) / totPrevSame) * 100))}%</b>` : `مجموع ${year}: <b>${money(tot, false)}</b>`}</div></div>
+    <details class="card mom"><summary>${ic("list")} جدول مقارنة الشهور</summary>
+      <table><thead><tr><th>الشهر</th><th>الدخل</th><th>عن الشهر اللي قبله</th><th>عن نفس الشهر ${prevY}</th></tr></thead><tbody>${rows.join("")}</tbody></table></details>`;
+}
+
+/* ================= أدوات ================= */
+const TOOLS = [["calc", "حاسبة التسعير", "calc"], ["replies", "ردود جاهزة", "msg"], ["portfolio", "معرض أعمالي", "star"], ["requests", "فورم الطلبات", "inbox"]];
+function pageTools() {
+  const t = TOOLS.some((x) => x[0] === S.tool) ? S.tool : "calc";
+  const needSql = isCloud() && !S.v3 && t !== "calc";
+  const body = needSql ? `<div class="card empty">${ic("alert")}هاي الميزة بدها تحديث قاعدة البيانات (update-3.sql)</div>`
+    : { calc: toolCalc, replies: toolReplies, portfolio: toolPortfolio, requests: toolRequests }[t]();
+  return {
+    title: "أدوات",
+    sub: "حاسبة أسعار، ردود جاهزة، معرض أعمالك وفورم للزباين",
+    html: `<div class="tool-tabs">${TOOLS.map(([k, l, i]) => `<button class="${k === t ? "on" : ""}" data-act="tool" data-k="${k}">${ic(i)}<span>${l}</span></button>`).join("")}</div>${body}`,
+  };
+}
+/* حاسبة التسعير */
+const SIZES = [["صغير", 0.7], ["متوسط", 1], ["كبير", 1.6], ["ضخم", 2.5]];
+const URG = [["عادي", 1], ["مستعجل", 1.3], ["مستعجل كتير", 1.6]];
+const median = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : 0; };
+function avgHourly() {
+  const ps = S.data.projects.filter((p) => Number(p.minutes) > 0 && p.status === "done");
+  const h = ps.reduce((a, p) => a + Number(p.minutes) / 60, 0);
+  return h ? ps.reduce((a, p) => a + Number(p.price || 0), 0) / h : 0;
+}
+function toolCalc() {
+  const cats = allCats();
+  return `<div class="calc-wrap">
+    <div class="card pad form" id="calcf">
+      ${field("نوع الشغل", `<div class="chips wrap">${cats.map((c, i) => `<button type="button" class="chip ${i === 0 ? "on" : ""}" data-ccat="${esc(c)}">${esc(c)}</button>`).join("")}</div>`)}
+      ${field("الحجم", `<div class="seg" data-cseg="size">${SIZES.map(([l, m], i) => `<button type="button" data-v="${m}" class="${i === 1 ? "on" : ""}">${l}</button>`).join("")}</div>`, { hint: "عدد الصفحات/الشرائح/التصاميم مقارنة بشغلك العادي" })}
+      ${field("الوقت المطلوب", `<div class="seg" data-cseg="urg">${URG.map(([l, m], i) => `<button type="button" data-v="${m}" class="${i === 0 ? "on" : ""}">${l}</button>`).join("")}</div>`)}
+      <div class="two">
+        ${field("كم ساعة بتتوقعي ياخد", numIn("hours", "", "مثلاً 6"), { opt: true })}
+        ${field("تكاليف إضافية", numIn("extra", "", "0"), { opt: true, hint: "طباعة، اشتراك…" })}
+      </div>
+      ${field("سعر ساعتك", numIn("rate", Math.round(Number(S.settings.hourly_rate) || avgHourly() || 30)), { hint: avgHourly() ? `معدلك الفعلي من المؤقت: ${fmtN(Math.round(avgHourly()))} بالساعة` : "بتقدري تثبتيه من الإعدادات" })}
+    </div>
+    <div class="card calc-out" id="calco"></div>
+  </div>`;
+}
+function bindCalc() {
+  const f = $("#calcf"), out = $("#calco");
+  if (!f) return;
+  const st = { cat: f.querySelector("[data-ccat]")?.dataset.ccat, size: 1, urg: 1 };
+  const calc = () => {
+    const hist = S.data.projects.filter((p) => p.category === st.cat && Number(p.price) > 0).map((p) => Number(p.price));
+    const custom = Number(S.settings.pricing?.[st.cat]) || 0;
+    const base = custom || median(hist);
+    const hours = toNum(f.querySelector('[name="hours"]').value) || 0;
+    const rate = toNum(f.querySelector('[name="rate"]').value) || 0;
+    const extra = toNum(f.querySelector('[name="extra"]').value) || 0;
+    const byHist = base * st.size, byHours = hours * rate;
+    const core = Math.max(byHist, byHours);
+    const price = Math.round((core * st.urg + extra) / 5) * 5;
+    const lo = Math.round(price * 0.9 / 5) * 5, hi = Math.round(price * 1.15 / 5) * 5;
+    out.innerHTML = price ? `
+      <div class="lbl">السعر المقترح</div>
+      <div class="big num">${money(price)}</div>
+      <div class="range">بين <b class="num">${fmtN(lo)}</b> و <b class="num">${fmtN(hi)}</b> ${esc(settings.cur)} · ابدأي بالأعلى وانزلي للتفاوض</div>
+      <ul class="why">
+        ${base ? `<li>${custom ? "سعرك الأساسي" : `متوسط أسعارك بـ"${esc(st.cat)}" (${hist.length} مشاريع)`}: <b class="num">${fmtN(Math.round(base))}</b> × الحجم ${st.size} = <b class="num">${fmtN(Math.round(byHist))}</b></li>` : `<li>ما عندك مشاريع سابقة بـ"${esc(st.cat)}"، الحساب على الساعات</li>`}
+        ${hours ? `<li>${fmtN(hours)} ساعة × ${fmtN(rate)} = <b class="num">${fmtN(Math.round(byHours))}</b></li>` : ""}
+        ${st.urg > 1 ? `<li>زيادة الاستعجال × ${st.urg}</li>` : ""}
+        ${extra ? `<li>+ تكاليف <b class="num">${fmtN(extra)}</b> · صافي ربحك ≈ <b class="num">${fmtN(price - extra)}</b></li>` : ""}
+      </ul>
+      <div class="calc-act"><button class="btn btn-primary" data-mk="pitch">${ic("bulb")} عرض بهالسعر</button><button class="btn btn-silver" data-mk="project">${ic("folder")} مشروع بهالسعر</button></div>`
+      : `<div class="empty">${ic("calc")}اكتبي عدد الساعات المتوقعة عشان أحسبلك</div>`;
+    out.querySelectorAll("[data-mk]").forEach((b) => (b.onclick = () => b.dataset.mk === "pitch"
+      ? pitchSheet({ ask_price: price, cost: extra || null, idea: st.cat })
+      : projectForm({ price, category: st.cat, cost: extra || null })));
+  };
+  f.querySelectorAll("[data-ccat]").forEach((b) => (b.onclick = () => { st.cat = b.dataset.ccat; f.querySelectorAll("[data-ccat]").forEach((x) => x.classList.toggle("on", x === b)); calc(); }));
+  f.querySelectorAll("[data-cseg]").forEach((seg) => seg.querySelectorAll("button").forEach((b) => (b.onclick = () => {
+    seg.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
+    st[seg.dataset.cseg] = Number(b.dataset.v); calc();
+  })));
+  f.addEventListener("input", calc);
+  calc();
+}
+/* ردود جاهزة */
+function toolReplies() {
+  const rs = S.data.saved_replies;
+  return `<div class="toolbar"><p class="s" style="margin:0;flex:1;color:var(--muted)">رسائل بتبعتيها كتير؟ احفظيها هون وانسخيها أو ابعتيها واتساب بكبسة</p><button class="btn btn-primary" data-act="newreply">${ic("plus")} رد جديد</button></div>
+    <div class="grid">${rs.length ? rs.map((r, i) => `<div class="card reply" style="animation-delay:${Math.min(i, 10) * 30}ms">
+      <div class="r-h"><h3>${esc(r.title)}</h3><button class="btn btn-ghost btn-sm" data-act="editreply" data-id="${r.id}" aria-label="تعديل">${ic("edit")}</button></div>
+      <div class="r-b">${esc(r.body)}</div>
+      <div class="r-f"><button class="btn btn-soft btn-sm" data-act="copyreply" data-id="${r.id}">${ic("copy")} انسخي</button><button class="btn btn-wa btn-sm" data-act="wareply" data-id="${r.id}">${ic("wa")} واتساب</button></div>
+    </div>`).join("") : `<div class="card empty" style="grid-column:1/-1">${ic("msg")}لسا ما في ردود محفوظة<button class="btn btn-silver" data-act="seedreplies" style="margin-top:10px">ضيفيلي ردود مقترحة</button></div>`}</div>`;
+}
+function replySheet(r = {}) {
+  const isNew = !r.id;
+  sheet({
+    title: isNew ? "رد جاهز جديد" : "تعديل الرد",
+    body: `<form class="form" id="rf">${field("العنوان", `<input name="title" required value="${esc(r.title || "")}" placeholder="مثلاً: طلب عربون" />`)}${field("النص", `<textarea name="body" required rows="7">${esc(r.body || "")}</textarea>`, { hint: "بتقدري تحطي ___ مكان الأشياء اللي بتتغير" })}</form>`,
+    foot: `<button class="btn btn-primary" data-save>${ic("check")} احفظي</button>${isNew ? `<button class="btn btn-soft" data-close>إلغاء</button>` : `<button class="btn btn-soft" data-copy>${ic("copy")}</button><button class="btn btn-danger" data-del aria-label="احذفي">${ic("trash")}</button>`}`,
+    onMount(ov, close) {
+      ov.querySelector("[data-save]").onclick = async () => {
+        const f = ov.querySelector("#rf");
+        if (!f.reportValidity()) return;
+        const v = formVals(f);
+        await act(() => (isNew ? ins("saved_replies", { title: v.title.trim(), body: v.body }) : upd("saved_replies", r.id, { title: v.title.trim(), body: v.body })), "انحفظ ✓");
+        close();
+      };
+      ov.querySelector("[data-copy]")?.addEventListener("click", () => copyText(r.body));
+      ov.querySelector("[data-del]")?.addEventListener("click", async () => { close(); if (await confirmSheet(`بدك تحذفي رد <b>${esc(r.title)}</b>؟`)) await act(() => del("saved_replies", r.id), "انحذف"); });
+    },
+  });
+}
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); }
+  catch { const a = document.createElement("textarea"); a.value = t; document.body.appendChild(a); a.select(); document.execCommand("copy"); a.remove(); }
+  toast("انتسخ ✓ الصقيه وين ما بدك");
+}
+async function seedReplies() {
+  const { DEFAULT_REPLIES } = await import("./store.js");
+  await act(async () => { for (const [title, body] of [...DEFAULT_REPLIES].reverse()) await ins("saved_replies", { title, body }); }, "انضافت الردود ✓");
+}
+/* معرض الأعمال + فورم الطلبات */
+const publicUrl = (page) => { const u = new URL(page, location.href); u.search = isCloud() ? "?u=" + (S.user?.id || "") : "?demo=1"; u.hash = ""; return u.href; };
+function linkBox(page, on) {
+  const url = publicUrl(page);
+  return `<div class="linkbox ${on ? "" : "off"}"><span class="u" dir="ltr">${esc(url)}</span>
+    <button class="btn btn-soft btn-sm" data-act="copylink" data-k="${page}">${ic("copy")} انسخي</button><a class="btn btn-silver btn-sm" href="${esc(url)}" target="_blank" rel="noopener">${ic("eye")} افتحي</a></div>`;
+}
+function toolPortfolio() {
+  const st = S.settings, items = S.data.projects.filter((p) => p.in_portfolio);
+  return `<div class="card pad form" id="portf">
+    <label class="switch"><input type="checkbox" name="portfolio_on" ${st.portfolio_on ? "checked" : ""} /><span class="sl"></span><b>صفحة معرض أعمالي شغالة</b></label>
+    ${linkBox("portfolio.html", st.portfolio_on)}
+    <p class="hint" style="margin:0">ابعتي هاد الرابط لأي زبون جديد. ما بيبين فيه أسعار ولا أرقام ولا ملاحظاتك، بس المشاريع اللي اخترتيها وآراء الزباين.</p>
+    ${field("الاسم اللي بيطلع", `<input name="display_name" value="${esc(st.display_name || "")}" placeholder="مثلاً: مروش · ServUp" />`)}
+    ${field("نبذة قصيرة عنك", `<textarea name="bio" placeholder="شو بتعملي ولمين">${esc(st.bio || "")}</textarea>`)}
+    <button class="btn btn-primary" data-act="savepub" data-k="portf">${ic("check")} احفظي</button>
+  </div>
+  <div class="section"><h2>المشاريع بالمعرض (${items.length})</h2></div>
+  <p class="s" style="margin:-6px 0 10px;color:var(--muted);font-size:13px">لتضيفي مشروع: افتحيه ← تعديل ← علّمي "اعرضيه بمعرض أعمالي"، وزيدي رأي الزبون إذا في.</p>
+  <div class="card list">${items.length ? items.map((p) => `<div class="row" data-act="project" data-id="${p.id}"><div class="avatar">${ic("star")}</div><div class="grow"><div class="t">${esc(p.title)}</div><div class="s">${esc(p.category || "")}${p.testimonial ? " · 💬 فيه رأي زبون" : ""}</div></div></div>`).join("") : `<div class="empty">${ic("star")}لسا ما اخترتي مشاريع للمعرض</div>`}</div>`;
+}
+function toolRequests() {
+  const st = S.settings, reqs = S.data.pitches.filter((p) => p.source === "form");
+  return `<div class="card pad form" id="reqf">
+    <label class="switch"><input type="checkbox" name="requests_on" ${st.requests_on ? "checked" : ""} /><span class="sl"></span><b>فورم الطلبات شغال</b></label>
+    ${linkBox("request.html", st.requests_on)}
+    <p class="hint" style="margin:0">الزبون بيعبّي اسمه ورقمه وشو بده والميزانية، والطلب بيوصلك على <b>العروض</b> مع تنبيه 🔔. حطي الرابط بالبايو أو ابعتيه عالواتساب.</p>
+    <button class="btn btn-primary" data-act="savepub" data-k="reqf">${ic("check")} احفظي</button>
+  </div>
+  <div class="section"><h2>الطلبات اللي وصلت (${reqs.length})</h2><a class="link" href="#/pitches">كل العروض</a></div>
+  <div class="card list">${reqs.length ? reqs.map((p) => `<div class="row" data-act="pitch" data-id="${p.id}"><div class="avatar">${ic("inbox")}</div><div class="grow"><div class="t">${esc(p.org)}</div><div class="s">${esc(p.idea || "")}</div></div>${pitchBadge(p.status)}</div>`).join("") : `<div class="empty">${ic("inbox")}لسا ما وصل طلبات</div>`}</div>`;
+}
+async function savePub(formId) {
+  const f = $("#" + formId);
+  const patch = {};
+  f.querySelectorAll("input,textarea").forEach((el) => { if (el.name) patch[el.name] = el.type === "checkbox" ? el.checked : el.value.trim() || null; });
+  try { S.settings = await db.saveSettings(patch); render(); toast("انحفظ ✓"); }
+  catch (e) { toast("ما انحفظ: " + (e.message || e), true); }
+}
+
 /* ================= أحداث ================= */
 function bindPage(r) {
   const pq = $("#pq");
   if (pq) pq.oninput = debounce(() => { S.projQuery = pq.value; render(); $("#pq").focus(); $("#pq").setSelectionRange(9e9, 9e9); }, 200);
   const cq = $("#cq");
   if (cq) cq.oninput = debounce(() => { S.clientQuery = cq.value; render(); $("#cq").focus(); $("#cq").setSelectionRange(9e9, 9e9); }, 200);
+  if (r === "tools") bindCalc();
   document.querySelectorAll(".chart [data-month]").forEach((g) => (g.onclick = () => { S.month = g.dataset.month; location.hash = "#/stats"; render(); }));
 }
 function debounce(fn, ms) { let t; return () => { clearTimeout(t); t = setTimeout(fn, ms); }; }
@@ -1233,7 +1708,7 @@ document.addEventListener("click", (e) => {
   if (!el || !$("#app").contains(el)) return;
   const a = el.dataset.act;
   const id = el.dataset.id;
-  if (["toggle", "quickpay", "convert", "newpfor", "wa"].includes(a)) e.stopPropagation();
+  if (["toggle", "quickpay", "convert", "newpfor", "wa", "timer"].includes(a)) e.stopPropagation();
   switch (a) {
     case "fab": {
       const r = route();
@@ -1243,10 +1718,23 @@ document.addEventListener("click", (e) => {
       break;
     }
     case "settings": return settingsSheet();
+    case "alerts": return alertsSheet();
+    case "search": return searchSheet();
+    case "theme": return cycleTheme();
+    case "tool": S.tool = el.dataset.k; return render();
+    case "timerpill": return projectDetail(id);
     case "project": return projectDetail(id);
     case "client": return clientSheet(clientById(id));
     case "pitch": return pitchSheet(S.data.pitches.find((p) => p.id === id));
     case "toggle": return toggleDone(id);
+    case "timer": return toggleTimer(id);
+    case "newreply": return replySheet();
+    case "editreply": return replySheet(S.data.saved_replies.find((x) => x.id === id));
+    case "copyreply": return copyText(S.data.saved_replies.find((x) => x.id === id).body);
+    case "wareply": return window.open(`https://wa.me/?text=${encodeURIComponent(S.data.saved_replies.find((x) => x.id === id).body)}`, "_blank", "noopener");
+    case "seedreplies": return seedReplies();
+    case "copylink": return copyText(publicUrl(el.dataset.k));
+    case "savepub": return savePub(el.dataset.k);
     case "quickpay": return quickPay(id);
     case "convert": return convertPitch(id);
     case "newpfor": return projectForm({}, clientById(id));
@@ -1289,15 +1777,28 @@ async function boot() {
     const s = await db.session();
     if (!s) return loginView();
     S.user = s.user;
-    S.data = await db.loadAll();
+    let data;
+    try { data = await db.loadAll(); }
+    catch (err) {
+      const c = db.cached && db.cached();
+      if (!c) throw err;
+      data = c; S.offline = true;
+    }
+    S.data = { saved_replies: [], attachments: [], ...data };
     S.settings = S.data.settings || {};
     S.v2 = !!S.data.v2;
-    delete S.data.settings; delete S.data.v2;
+    S.v3 = !!S.data.v3;
+    delete S.data.settings; delete S.data.v2; delete S.data.v3;
     render();
-    if (isCloud()) backfillDone().catch((e) => console.error(e));
+    if (isCloud() && !S.offline) backfillDone().catch((e) => console.error(e));
+    setTimeout(systemNotify, 1500);
   } catch (e) {
     console.error(e);
+    if (!navigator.onLine) return ($("#app").innerHTML = `<div class="login"><div class="card" style="text-align:center"><h1 style="font-size:20px">ما في نت 📡</h1><p class="sub">أول ما يرجع النت افتحي شغلي كمان مرة.</p><button class="btn btn-primary" onclick="location.reload()">جربي كمان مرة</button></div></div>`);
     $("#app").innerHTML = `<div class="login"><div class="card" style="text-align:center"><h1 style="font-size:20px">ما قدرت أفتح البيانات</h1><p class="sub">${esc(e.message || e)}</p><button class="btn btn-primary" onclick="location.reload()">جربي كمان مرة</button></div></div>`;
   }
 }
+applyTheme();
 boot();
+window.addEventListener("online", () => S.offline && location.reload());
+if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").catch((e) => console.warn(e));
