@@ -1547,8 +1547,8 @@ const TOOLS = [
 // أدوات منفصلة (مواقع لحالها). url فاضي = لسا قيد التجهيز
 const EXT_TOOLS = [
   ["عروض الأسعار", "receipt", "اعملي عرض سعر مرتب وابعتيه", "https://gamremarwa.github.io/servup-quotes/"],
-  ["باحث الوظائف", "search", "دوري على شغل + رسالة تغطية وسيرة ذاتية", ""],
-  ["هوية المتجر", "tag", "هوية بصرية جاهزة لأي متجر", ""],
+  ["باحث الوظائف", "search", "دوري على شغل + رسالة تغطية وسيرة ذاتية", "https://gamremarwa.github.io/fursa/"],
+  ["هوية المتجر", "tag", "هوية بصرية جاهزة لأي متجر", "https://gamremarwa.github.io/servup-brand/"],
 ];
 function pageTools() {
   const t = TOOLS.find((x) => x[0] === S.tool);
