@@ -536,3 +536,14 @@ button.link svg.i { width: 16px; height: 16px; }
 .toolbar .btn { flex: none; }
 @media (max-width: 420px) { .bnav a { font-size: 10px; } .tool-tabs span { font-size: 11px; } }
 @media (max-width: 1023px) { .tb-actions .icon-btn { width: 36px; height: 36px; } }
+.hub { display: grid; gap: 12px; grid-template-columns: repeat(2, 1fr); }
+@media (min-width: 900px) { .hub { grid-template-columns: repeat(4, 1fr); } }
+.hub-c { padding: 16px 14px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: start; text-decoration: none; color: var(--text); transition: transform .2s var(--ease), box-shadow .2s; position: relative; animation: rise .4s var(--ease) both; }
+.hub-c:hover { transform: translateY(-2px); }
+.hub-c b { font-family: "Readex Pro"; color: var(--ink); font-size: 15px; font-weight: 600; }
+.hub-c small { font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+.hub-i { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; background: var(--royal-grad); color: #fff; margin-bottom: 4px; }
+.hub-i.ext { background: var(--silver-grad); color: var(--royal); }
+.hub-c.soon { opacity: .6; cursor: default; }
+.hub-c.soon .badge { position: absolute; top: 12px; inset-inline-end: 12px; }
+.back { margin-bottom: 14px; }

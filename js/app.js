@@ -117,7 +117,7 @@ const S = {
   v2: false,
   v3: false,
   offline: false,
-  tool: "calc",
+  tool: "hub",
 };
 const db = store();
 
@@ -1538,16 +1538,35 @@ function yearCompare(year) {
 }
 
 /* ================= أدوات ================= */
-const TOOLS = [["calc", "حاسبة التسعير", "calc"], ["replies", "ردود جاهزة", "msg"], ["portfolio", "معرض أعمالي", "star"], ["requests", "فورم الطلبات", "inbox"]];
+const TOOLS = [
+  ["calc", "حاسبة التسعير", "calc", "قديش أطلب على هالشغل؟"],
+  ["replies", "ردود جاهزة", "msg", "رسائل بتنبعت بكبسة"],
+  ["portfolio", "معرض أعمالي", "star", "صفحة لشغلك بتبعتيها للزباين"],
+  ["requests", "فورم الطلبات", "inbox", "الزبون بيطلب، وبيوصلك عالعروض"],
+];
+// أدوات منفصلة (مواقع لحالها). url فاضي = لسا قيد التجهيز
+const EXT_TOOLS = [
+  ["عروض الأسعار", "receipt", "اعملي عرض سعر مرتب وابعتيه", "https://gamremarwa.github.io/servup-quotes/"],
+  ["باحث الوظائف", "search", "دوري على شغل + رسالة تغطية وسيرة ذاتية", ""],
+  ["هوية المتجر", "tag", "هوية بصرية جاهزة لأي متجر", ""],
+];
 function pageTools() {
-  const t = TOOLS.some((x) => x[0] === S.tool) ? S.tool : "calc";
-  const needSql = isCloud() && !S.v3 && t !== "calc";
-  const body = needSql ? `<div class="card empty">${ic("alert")}هاي الميزة بدها تحديث قاعدة البيانات (update-3.sql)</div>`
-    : { calc: toolCalc, replies: toolReplies, portfolio: toolPortfolio, requests: toolRequests }[t]();
-  return {
+  const t = TOOLS.find((x) => x[0] === S.tool);
+  if (!t) return {
     title: "أدوات",
-    sub: "حاسبة أسعار، ردود جاهزة، معرض أعمالك وفورم للزباين",
-    html: `<div class="tool-tabs">${TOOLS.map(([k, l, i]) => `<button class="${k === t ? "on" : ""}" data-act="tool" data-k="${k}">${ic(i)}<span>${l}</span></button>`).join("")}</div>${body}`,
+    sub: "كل الأدوات اللي بتساعدك بالشغل، بمكان واحد",
+    html: `<div class="hub">${TOOLS.map(([k, l, i, d]) => `<button class="card hub-c" data-act="tool" data-k="${k}"><span class="hub-i">${ic(i)}</span><b>${l}</b><small>${d}</small></button>`).join("")}
+      ${EXT_TOOLS.map(([l, i, d, u]) => u
+        ? `<a class="card hub-c" href="${esc(u)}" target="_blank" rel="noopener"><span class="hub-i ext">${ic(i)}</span><b>${l} ↗</b><small>${d}</small></a>`
+        : `<div class="card hub-c soon"><span class="hub-i ext">${ic(i)}</span><b>${l}</b><small>${d}</small><span class="badge b-silver">قريباً</span></div>`).join("")}</div>`,
+  };
+  const needSql = isCloud() && !S.v3 && t[0] !== "calc";
+  const body = needSql ? `<div class="card empty">${ic("alert")}هاي الميزة بدها تحديث قاعدة البيانات (update-3.sql)</div>`
+    : { calc: toolCalc, replies: toolReplies, portfolio: toolPortfolio, requests: toolRequests }[t[0]]();
+  return {
+    title: t[1],
+    sub: t[3],
+    html: `<button class="btn btn-soft back" data-act="tool" data-k="hub">${ic("chevR")} كل الأدوات</button>${body}`,
   };
 }
 /* حاسبة التسعير */
@@ -1749,7 +1768,7 @@ document.addEventListener("click", (e) => {
     case "mnext": S.month = shiftMonth(S.month, 1); return render();
   }
 }, true);
-window.addEventListener("hashchange", () => { closeTop && closeTop(); render(); window.scrollTo({ top: 0 }); });
+window.addEventListener("hashchange", () => { closeTop && closeTop(); if (route() === "tools") S.tool = "hub"; render(); window.scrollTo({ top: 0 }); });
 
 /* ================= تسجيل الدخول والتشغيل ================= */
 function loginView(msg = "") {
