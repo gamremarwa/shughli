@@ -1660,6 +1660,7 @@ const EXT_TOOLS = [
   ["عروض الأسعار", "receipt", "اعملي عرض سعر مرتب وابعتيه", "https://gamremarwa.github.io/servup-quotes/"],
   ["باحث الوظائف", "search", "دوري على شغل + رسالة تغطية وسيرة ذاتية", "https://gamremarwa.github.io/fursa/"],
   ["هوية المتجر", "tag", "هوية بصرية جاهزة لأي متجر", "https://gamremarwa.github.io/servup-brand/"],
+  ["شجرة الروابط", "link", "كل روابطك بصفحة وحدة مع QR لكل رابط", "https://gamremarwa.github.io/links/"],
 ];
 function pageTools() {
   const t = TOOLS.find((x) => x[0] === S.tool);
