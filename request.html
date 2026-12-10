@@ -24,17 +24,18 @@
       if (!p || !p.requests_on) throw new Error("off");
       $("#nm").textContent = p.name || "ServUp";
       if (p.portfolio_on) { $("#pf").hidden = false; $("#pf").href = portfolioUrl(); }
+      const cats = [...new Set(["أبحاث", "تصميم", "برمجة", "سوشال ميديا", "عروض تقديمية", "ترجمة", ...(p.cats || [])])];
       box.innerHTML = `<form class="form" id="f">
         <div class="f"><label>اسمك</label><input name="name" required minlength="2" maxlength="80" /></div>
         <div class="f"><label>رقم واتساب أو إيميل</label><input name="contact" required maxlength="80" dir="ltr" style="text-align:right" /></div>
         <div class="f"><label>شو نوع الشغل</label><input name="service" maxlength="80" placeholder="اختار من تحت أو اكتب" />
-          ${p.cats?.length ? `<div class="chips" style="margin-top:8px">${p.cats.map((c) => `<button type="button" class="chip" data-c="${esc(c)}">${esc(c)}</button>`).join("")}</div>` : ""}</div>
+          ${cats.length ? `<div class="chips" style="margin-top:8px">${cats.map((c) => `<button type="button" class="chip" data-c="${esc(c)}">${esc(c)}</button>`).join("")}</div>` : ""}</div>
         <div class="f"><label>التفاصيل</label><textarea name="details" maxlength="2000" rows="5" placeholder="الموضوع، عدد الصفحات أو الحجم، أي ملاحظات…"></textarea></div>
         <div class="two">
           <div class="f"><label>الميزانية <span class="opt">(اختياري)</span></label><input name="budget" inputmode="decimal" /></div>
           <div class="f"><label>بدك ياه قبل <span class="opt">(اختياري)</span></label><input type="date" name="deadline" /></div>
         </div>
-        <input name="website" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true" />
+        <input name="website" tabindex="-1" autocomplete="off" style="position:absolute;width:0;height:0;opacity:0;pointer-events:none;border:0;padding:0" aria-hidden="true" />
         <div class="err" id="err"></div>
         <button class="btn btn-primary btn-block" style="height:50px">ابعت الطلب ✨</button>
       </form>`;

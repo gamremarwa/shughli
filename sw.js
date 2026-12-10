@@ -1,5 +1,5 @@
 // شغلي: يخلي التطبيق يفتح بدون نت
-const V = "shughli-v3-1";
+const V = "shughli-v3-2";
 const SHELL = ["./", "index.html", "css/style.css", "js/app.js", "js/store.js", "js/config.js", "assets/icon.png", "manifest.webmanifest"];
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(V).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
