@@ -72,6 +72,13 @@ const cloud = {
     out.v3 = !r1.error && !r2.error;
     out.saved_replies = r1.data || [];
     out.attachments = r2.data || [];
+    // تحديث ٤: قائمة المهام
+    const r3 = await c.from("tasks").select("*").order("created_at", { ascending: true });
+    out.v4 = !r3.error;
+    out.tasks = r3.data || [];
+    const r4 = await c.from("expenses").select("*").order("spent_at", { ascending: false });
+    out.v4 = out.v4 && !r4.error;
+    out.expenses = r4.data || [];
     try { localStorage.setItem(CACHE_KEY, JSON.stringify(out)); } catch {}
     return out;
   },
@@ -156,6 +163,9 @@ const local = {
     d.v3 = true;
     if (!d.saved_replies) { d.saved_replies = demoReplies(); writeLocal(d); }
     d.attachments ||= [];
+    d.v4 = true;
+    if (!d.tasks) { d.tasks = demoTasks(); writeLocal(d); }
+    if (!d.expenses) { const t = new Date(), m = (n) => new Date(t.getFullYear(), t.getMonth() - n, 3).toISOString().slice(0, 10); d.expenses = [{ id: uid(), title: "اشتراك Canva Pro", amount: 45, spent_at: m(5), recurring: true, created_at: t.toISOString() }, { id: uid(), title: "حبر وورق طباعة", amount: 60, spent_at: m(0), recurring: false, created_at: t.toISOString() }]; writeLocal(d); }
     try { d.settings = JSON.parse(localStorage.getItem(LOCAL_KEY + "-settings")) || { monthly_goal: 1500, hourly_rate: 40, display_name: "مروش · ServUp", bio: "أبحاث، تصميم، وحلول رقمية بلمسة مرتبة وتسليم على الوقت.", portfolio_on: true, requests_on: true }; } catch { d.settings = {}; }
     return d;
   },
@@ -207,6 +217,17 @@ export function resetDemo() {
   localStorage.removeItem(LOCAL_KEY);
 }
 
+function demoTasks() {
+  const now = Date.now(), iso = (h) => new Date(now - h * 3600e3).toISOString();
+  const day = (h) => iso(h).slice(0, 10);
+  return [
+    { id: uid(), title: "أبعت التعديلات لسارة", day: day(0), done_at: null, created_at: iso(2) },
+    { id: uid(), title: "أتابع مع مطعم بيت ستي", day: day(0), done_at: null, created_at: iso(1) },
+    { id: uid(), title: "أخلص الفصل التالت", day: day(24), done_at: null, created_at: iso(26) },
+    { id: uid(), title: "أصمم بوست الخصم", day: day(24), done_at: iso(22), created_at: iso(27) },
+    { id: uid(), title: "أرد على رسائل الواتساب", day: day(48), done_at: iso(46), created_at: iso(50) },
+  ];
+}
 export function demoReplies() {
   const now = new Date().toISOString();
   return DEFAULT_REPLIES.map(([title, body]) => ({ id: uid(), title, body, created_at: now }));

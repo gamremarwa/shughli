@@ -1,0 +1,11 @@
+create table if not exists public.tasks (id uuid primary key default gen_random_uuid(), user_id uuid not null default auth.uid() references auth.users(id) on delete cascade, title text not null, day date not null default current_date, done_at timestamptz, created_at timestamptz not null default now());
+alter table public.tasks enable row level security;
+drop policy if exists "owner only" on public.tasks;
+create policy "owner only" on public.tasks for all to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+create index if not exists tasks_user_idx on public.tasks (user_id);
+create table if not exists public.expenses (id uuid primary key default gen_random_uuid(), user_id uuid not null default auth.uid() references auth.users(id) on delete cascade, title text not null, amount numeric(12,2) not null, spent_at date not null default current_date, recurring boolean not null default false, created_at timestamptz not null default now());
+alter table public.expenses enable row level security;
+drop policy if exists "owner only" on public.expenses;
+create policy "owner only" on public.expenses for all to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+create index if not exists expenses_user_idx on public.expenses (user_id);
+alter table public.settings add column if not exists save_pct numeric(5,2);

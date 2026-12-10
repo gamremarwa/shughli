@@ -104,7 +104,7 @@ const initials = (name) => esc((name || "؟").trim().charAt(0));
 
 /* ================= الحالة ================= */
 const S = {
-  data: { clients: [], projects: [], payments: [], pitches: [], saved_replies: [], attachments: [] },
+  data: { clients: [], projects: [], payments: [], pitches: [], saved_replies: [], attachments: [], tasks: [], expenses: [] },
   user: null,
   projFilter: "active",
   projQuery: "",
@@ -116,6 +116,7 @@ const S = {
   settings: {},
   v2: false,
   v3: false,
+  v4: false,
   offline: false,
   tool: "hub",
 };
@@ -349,11 +350,12 @@ function pageHome() {
     title: `${hello} 👋`,
     sub: `هاد ملخص شغلك لشهر ${monthName(m)}`,
     html: `
+    ${S.v4 ? tasksBlock() : ""}
     <div class="kpis">
       <div class="card kpi hero"><div class="ico">${ic("wallet")}</div><div class="lbl">دخل هالشهر</div><div class="val">${money(inc)}</div>
         ${settings.goal ? `<div class="goal"><div class="goal-bar"><i style="width:${Math.min(100, Math.round((inc / settings.goal) * 100))}%"></i></div>
           <div class="sub">${inc >= settings.goal ? "🎉 وصلتي هدف الشهر!" : `${Math.round((inc / settings.goal) * 100)}% من هدف ${fmtN(settings.goal)} · ضايل ${fmtN(settings.goal - inc)}`}</div></div>`
-          : `<div class="sub">${diff === null ? "أول شهر بنقارن فيه" : `${diff >= 0 ? "▲" : "▼"} ${Math.abs(diff)}% عن الشهر الماضي`} · <a class="goal-set" data-act="settings">${ic("target")} حطي هدف</a></div>`}</div>
+          : `<div class="sub">${diff === null ? "أول شهر بنقارن فيه" : `${diff >= 0 ? "▲" : "▼"} ${Math.abs(diff)}% عن الشهر الماضي`} · <a class="goal-set" data-act="settings">${ic("target")} حطي هدف</a></div>`}${saveKpi(inc)}</div>
       <div class="card kpi"><div class="ico">${ic("clock")}</div><div class="lbl">مشاريع شغالة</div><div class="val num">${active.length}</div><div class="sub">${active.filter((p) => p.due_date && daysUntil(p.due_date) < 0).length || "ولا"} متأخر</div></div>
       <div class="card kpi"><div class="ico">${ic("done")}</div><div class="lbl">خلصت هالشهر</div><div class="val num">${doneM.length}</div><div class="sub">مشروع</div></div>
       <div class="card kpi"><div class="ico">${ic("coins")}</div><div class="lbl">مصاري لسا ما انقبضت</div><div class="val">${money(owedAll)}</div><div class="sub">عند ${owingClients} زبون</div></div>
@@ -965,13 +967,16 @@ function monthStats(key) {
     const cid = projectById(x.project_id)?.client_id || "_";
     byClient[cid] = (byClient[cid] || 0) + Number(x.amount || 0);
   });
-  const costs = S.data.projects.filter((p) => costMonth(p) === key).reduce((s, p) => s + costOf(p), 0);
+  const projCosts = S.data.projects.filter((p) => costMonth(p) === key).reduce((s, p) => s + costOf(p), 0);
+  const exp = expensesOf(key);
+  const expTotal = exp.reduce((s, e) => s + Number(e.amount || 0), 0);
+  const costs = projCosts + expTotal;
   const byCat = {};
   pays.forEach((x) => {
     const c = projectById(x.project_id)?.category || "بدون نوع";
     byCat[c] = (byCat[c] || 0) + Number(x.amount || 0);
   });
-  return { income, costs, net: income - costs, newP, doneP, clients: clientIds.size, newValue: newP.reduce((s, p) => s + Number(p.price || 0), 0), byClient, byCat };
+  return { income, costs, projCosts, exp, expTotal, net: income - costs, newP, doneP, clients: clientIds.size, newValue: newP.reduce((s, p) => s + Number(p.price || 0), 0), byClient, byCat };
 }
 function barChart(endKey, n) {
   const keys = Array.from({ length: n }, (_, i) => shiftMonth(endKey, i - n + 1));
@@ -1035,6 +1040,7 @@ function pageStats() {
     </div>` : ""}
     <div class="section"><h2>مقارنة الشهور</h2><span class="s" style="font-size:12px;color:var(--faint)">اكبسي على أي شهر</span></div>
     <div class="card chart">${barChart(k, window.innerWidth < 560 ? 6 : 12)}</div>
+    ${S.v4 ? expensesBlock(k, st) : ""}
     ${yearCompare(year)}
     <div class="dash-cols">
       <div>
@@ -1052,7 +1058,7 @@ function pageStats() {
           <div><div class="l">معدل الشهر</div><div class="v">${money(activeMonths ? Math.round(yearTotal / activeMonths) : 0, false)}</div></div>
           <div><div class="l">أحسن شهر</div><div class="v">${yearTotal ? `${monthName(yearKeys[bestI])}` : "—"}</div></div>
           <div><div class="l">مشاريع خلصت</div><div class="v">${S.data.projects.filter((p) => p.status === "done" && (p.done_at || "").startsWith(year)).length}</div></div>
-          ${S.v2 ? `<div><div class="l">صافي السنة</div><div class="v" style="color:var(--ok)">${money(yearTotal - S.data.projects.filter((p) => costMonth(p).startsWith(year)).reduce((a, p) => a + costOf(p), 0), false)}</div></div>` : ""}
+          ${S.v2 ? `<div><div class="l">صافي السنة</div><div class="v" style="color:var(--ok)">${money(yearKeys.reduce((a, mk) => a + monthStats(mk).net, 0), false)}</div></div>` : ""}
         </div>
         ${catBlock(yearByCat(year), `أنواع الشغل بسنة ${year}`)}
       </div>
@@ -1204,7 +1210,7 @@ async function exportExcel() {
     const wb = X.utils.book_new();
     wb.Workbook = { Views: [{ RTL: true }] };
     const add = (rows, name) => { const ws = X.utils.json_to_sheet(rows.length ? rows : [{}]); ws["!cols"] = Object.keys(rows[0] || {}).map((h) => ({ wch: Math.max(10, h.length + 4) })); X.utils.book_append_sheet(wb, ws, name); };
-    add(monthly, "ملخص شهري"); add(projects, "المشاريع"); add(payments, "الدفعات"); add(clients, "الزباين"); add(pitches, "العروض");
+    add(monthly, "ملخص شهري"); add(projects, "المشاريع"); add(payments, "الدفعات"); add(clients, "الزباين"); add(pitches, "العروض"); add(S.data.expenses.map((e) => ({ "المصروف": e.title, "المبلغ": Number(e.amount || 0), "التاريخ": e.spent_at, "شهري": e.recurring ? "نعم" : "" })), "المصاريف");
     X.writeFile(wb, `shughli-${today()}.xlsx`);
     toast("نزل ملف Excel 📊");
   } catch (e) { toast(e.message || "صار خطأ", true); }
@@ -1220,6 +1226,7 @@ function settingsSheet() {
         ${field("رمز العملة", `<input id="cur" value="${esc(settings.cur)}" />`, { hint: "₪ أو $ أو د.أ" })}
         ${field("مفتاح الدولة (واتساب)", `<input id="cc" inputmode="numeric" dir="ltr" value="${esc(settings.cc)}" />`, { hint: "970 فلسطين · 972 · 962 الأردن" })}
       </div>
+      ${S.v4 ? field(`${ic("wallet")} نسبة التوفير من الدخل (%)`, `<input id="savepct" inputmode="decimal" placeholder="مثلاً 20" value="${S.settings.save_pct || ""}" />`, { hint: "بيطلعلك بالرئيسية قديش لازم تخبّي من دخل هالشهر" }) : ""}
       ${S.v3 ? field(`${ic("clock")} سعر ساعتك المستهدف`, `<input id="hrate" inputmode="decimal" placeholder="مثلاً 40" value="${S.settings.hourly_rate || ""}" />`, { hint: "بقارنلك فيه سعر الساعة الفعلي لكل مشروع، وبتستعمله حاسبة التسعير" }) : ""}
       <div class="group">
         <div class="group-t">${ic("moon")} الشكل والتنبيهات</div>
@@ -1254,6 +1261,7 @@ function settingsSheet() {
         try {
           const patch = { monthly_goal: goal, currency: cur };
           if (S.v3) patch.hourly_rate = toNum(ov.querySelector("#hrate").value);
+          if (S.v4) patch.save_pct = toNum(ov.querySelector("#savepct").value);
           if (S.v2 || !isCloud()) S.settings = await db.saveSettings(patch);
           close(); render(); toast("انحفظ ✓");
         } catch (e) { toast("ما انحفظ الهدف: " + (e.message || e), true); }
@@ -1268,6 +1276,109 @@ function settingsSheet() {
       };
       ov.querySelector("[data-out]")?.addEventListener("click", async () => { await db.signOut(); location.reload(); });
       ov.querySelector("[data-reset]")?.addEventListener("click", () => { resetDemo(); location.reload(); });
+    },
+  });
+}
+
+/* ================= المصاريف والتوفير ================= */
+function expensesOf(key) {
+  return S.data.expenses.filter((e) => e.recurring ? monthKey(e.spent_at) <= key && key <= thisMonth() : monthKey(e.spent_at) === key);
+}
+function expensesBlock(k, st) {
+  return `<div class="section"><h2>مصاريف الشغل بشهر ${Number(k.slice(5))}</h2><button class="link" data-act="newexp">${ic("plus")} مصروف</button></div>
+    <div class="card list">${st.exp.length ? st.exp.map((e) => `<div class="row" data-act="exp" data-id="${e.id}"><div class="avatar">${ic(e.recurring ? "undo" : "coins")}</div>
+      <div class="grow"><div class="t">${esc(e.title)}</div><div class="s">${e.recurring ? "كل شهر" : fmtDate(e.spent_at)}</div></div><b class="num" style="color:var(--bad)">−${fmtN(e.amount)}</b></div>`).join("")
+      : `<div class="empty">${ic("coins")}اشتراكات، نت، أدوات، طباعة… سجّليها هون عشان يطلع صافي ربحك صح</div>`}
+      ${st.exp.length ? `<div class="row" style="cursor:default"><div class="grow s">مصاريف ${fmtN(st.expTotal)} + تكاليف مشاريع ${fmtN(st.projCosts)}</div><b class="num">${money(st.costs, false)}</b></div>` : ""}</div>`;
+}
+function expenseSheet(e = {}) {
+  const isNew = !e.id;
+  sheet({
+    title: isNew ? "مصروف جديد" : "تعديل المصروف",
+    body: `<form class="form" id="ef">
+      ${field("شو هو", `<input name="title" required value="${esc(e.title || "")}" placeholder="مثلاً: اشتراك Canva / فاتورة نت" />`)}
+      <div class="two">${field(`المبلغ (${esc(settings.cur)})`, numIn("amount", e.amount))}${field("التاريخ", `<input type="date" name="spent_at" value="${e.spent_at || today()}" />`)}</div>
+      <label class="check"><input type="checkbox" name="recurring" ${e.recurring ? "checked" : ""} /> ${ic("undo")} بيتكرر كل شهر (اشتراك)</label>
+    </form>`,
+    foot: `<button class="btn btn-primary" data-save>${ic("check")} احفظي</button>${isNew ? `<button class="btn btn-soft" data-close>إلغاء</button>` : `<button class="btn btn-danger" data-del aria-label="احذفي">${ic("trash")}</button>`}`,
+    onMount(ov, close) {
+      ov.querySelector("[data-save]").onclick = async () => {
+        const f = ov.querySelector("#ef");
+        if (!f.reportValidity()) return;
+        const v = formVals(f), amount = toNum(v.amount);
+        if (!amount) return toast("اكتبي المبلغ", true);
+        const row = { title: v.title.trim(), amount, spent_at: v.spent_at || today(), recurring: !!v.recurring };
+        await act(() => (isNew ? ins("expenses", row) : upd("expenses", e.id, row)), "انحفظ ✓");
+        close();
+      };
+      ov.querySelector("[data-del]")?.addEventListener("click", async () => { close(); if (await confirmSheet(`بدك تحذفي <b>${esc(e.title)}</b>؟${e.recurring ? " (رح ينشال من كل الشهور)" : ""}`)) await act(() => del("expenses", e.id), "انحذف"); });
+    },
+  });
+}
+function saveKpi(inc) {
+  const pct = Number(S.settings.save_pct) || 0;
+  if (!S.v4 || !pct) return "";
+  const amt = Math.round((inc * pct) / 100);
+  return `<div class="save-line">🐷 خبّي <b class="num">${money(amt, false)}</b> للتوفير (${pct}%)</div>`;
+}
+
+/* ================= مهام اليوم ================= */
+function tasksBlock() {
+  const open = S.data.tasks.filter((t) => !t.done_at).sort((a, b) => (a.day || "").localeCompare(b.day || "") || (a.created_at || "").localeCompare(b.created_at || ""));
+  const doneToday = S.data.tasks.filter((t) => t.done_at && localDay(t.done_at) === today()).length;
+  return `<div class="card tasks">
+    <div class="tasks-h"><h2>${ic("check")} مهامي اليوم</h2>
+      <span class="s">${doneToday ? `خلّصتي ${doneToday} اليوم 💪` : ""}</span>
+      <button class="link" data-act="taskarchive">${ic("list")} الأرشيف</button></div>
+    <form class="task-add" id="taskf"><input name="title" placeholder="ضيفي مهمة… واكبسي Enter" autocomplete="off" maxlength="200" /><button class="btn btn-primary btn-sm" aria-label="ضيفي">${ic("plus")}</button></form>
+    <div class="task-list">${open.length ? open.map((t) => `
+      <label class="task" data-tid="${t.id}"><input type="checkbox" data-act="taskdone" data-id="${t.id}" /><span class="box">${ic("check")}</span>
+        <span class="tt">${esc(t.title)}</span>${t.day && t.day < today() ? `<span class="badge b-soon">من ${daysUntil(t.day) === -1 ? "امبارح" : fmtDate(t.day)}</span>` : ""}
+        <button type="button" class="x-del" data-act="taskdel" data-id="${t.id}" aria-label="احذفي">${ic("x")}</button></label>`).join("")
+      : `<div class="task-empty">${doneToday ? "خلّصتي كل مهامك 🎉 روقي" : "ما في مهام لليوم. اكتبي أول مهمة فوق"}</div>`}</div>
+  </div>`;
+}
+const localDay = (iso) => { const d = new Date(iso); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+function bindTasks() {
+  const f = $("#taskf");
+  if (!f) return;
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const title = f.title.value.trim();
+    if (!title) return;
+    f.querySelector("button").disabled = true;
+    try {
+      const r = await db.insert("tasks", { title, day: today() });
+      S.data.tasks.push(r);
+      render();
+      $("#taskf input")?.focus();
+    } catch (err) { toast("ما انضافت: " + (err.message || err), true); f.querySelector("button").disabled = false; }
+  };
+}
+async function taskDone(id, el) {
+  const row = el.closest(".task");
+  row.classList.add("going");
+  try {
+    await new Promise((r) => setTimeout(r, 420));
+    await act(() => upd("tasks", id, { done_at: new Date().toISOString() }), "برافو، خلصت ✓ ونزلت عالأرشيف");
+  } catch { row.classList.remove("going"); el.checked = false; }
+}
+function taskArchive() {
+  const done = S.data.tasks.filter((t) => t.done_at).sort((a, b) => b.done_at.localeCompare(a.done_at));
+  const byDay = {};
+  done.forEach((t) => (byDay[localDay(t.done_at)] ||= []).push(t));
+  const dayLbl = (d) => { const n = daysUntil(d); return n === 0 ? "اليوم" : n === -1 ? "امبارح" : `${["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"][new Date(d + "T12:00").getDay()]} ${fmtDate(d)}`; };
+  sheet({
+    title: "أرشيف المهام",
+    body: done.length ? Object.entries(byDay).map(([d, ts]) => `<div class="arch-day"><div class="arch-h"><b>${dayLbl(d)}</b><span class="badge b-done">${ts.length} ✓</span></div>
+      ${ts.map((t) => `<div class="arch-t"><span class="ok">${ic("check")}</span><span class="grow">${esc(t.title)}</span><small>${new Date(t.done_at).toLocaleTimeString("ar-SY-u-nu-latn", { hour: "numeric", minute: "2-digit" })}</small>
+        <button class="btn btn-ghost btn-sm" data-undo="${t.id}" title="رجّعيها للمهام">${ic("undo")}</button></div>`).join("")}</div>`).join("")
+      : `<div class="empty">${ic("list")}لسا ما خلّصتي ولا مهمة</div>`,
+    onMount(ov, close) {
+      ov.querySelectorAll("[data-undo]").forEach((b) => (b.onclick = async () => {
+        await act(() => upd("tasks", b.dataset.undo, { done_at: null, day: today() }), "رجعت للمهام");
+        close(); setTimeout(taskArchive, 200);
+      }));
     },
   });
 }
@@ -1718,6 +1829,7 @@ function bindPage(r) {
   const cq = $("#cq");
   if (cq) cq.oninput = debounce(() => { S.clientQuery = cq.value; render(); $("#cq").focus(); $("#cq").setSelectionRange(9e9, 9e9); }, 200);
   if (r === "tools") bindCalc();
+  if (r === "home") bindTasks();
   document.querySelectorAll(".chart [data-month]").forEach((g) => (g.onclick = () => { S.month = g.dataset.month; location.hash = "#/stats"; render(); }));
 }
 function debounce(fn, ms) { let t; return () => { clearTimeout(t); t = setTimeout(fn, ms); }; }
@@ -1727,7 +1839,7 @@ document.addEventListener("click", (e) => {
   if (!el || !$("#app").contains(el)) return;
   const a = el.dataset.act;
   const id = el.dataset.id;
-  if (["toggle", "quickpay", "convert", "newpfor", "wa", "timer"].includes(a)) e.stopPropagation();
+  if (["toggle", "quickpay", "convert", "newpfor", "wa", "timer", "taskdel"].includes(a)) e.stopPropagation();
   switch (a) {
     case "fab": {
       const r = route();
@@ -1747,6 +1859,11 @@ document.addEventListener("click", (e) => {
     case "pitch": return pitchSheet(S.data.pitches.find((p) => p.id === id));
     case "toggle": return toggleDone(id);
     case "timer": return toggleTimer(id);
+    case "taskdone": return taskDone(id, el);
+    case "taskdel": e.preventDefault(); return act(() => del("tasks", id));
+    case "taskarchive": return taskArchive();
+    case "newexp": return expenseSheet();
+    case "exp": return expenseSheet(S.data.expenses.find((x) => x.id === id));
     case "newreply": return replySheet();
     case "editreply": return replySheet(S.data.saved_replies.find((x) => x.id === id));
     case "copyreply": return copyText(S.data.saved_replies.find((x) => x.id === id).body);
@@ -1803,11 +1920,12 @@ async function boot() {
       if (!c) throw err;
       data = c; S.offline = true;
     }
-    S.data = { saved_replies: [], attachments: [], ...data };
+    S.data = { saved_replies: [], attachments: [], tasks: [], expenses: [], ...data };
     S.settings = S.data.settings || {};
     S.v2 = !!S.data.v2;
     S.v3 = !!S.data.v3;
-    delete S.data.settings; delete S.data.v2; delete S.data.v3;
+    S.v4 = !!S.data.v4;
+    delete S.data.settings; delete S.data.v2; delete S.data.v3; delete S.data.v4;
     render();
     if (isCloud() && !S.offline) backfillDone().catch((e) => console.error(e));
     setTimeout(systemNotify, 1500);
